@@ -10,6 +10,9 @@ import projectDocumentRAG from "@/assets/project-document-rag.webp";
 import projectMcpImageGen from "@/assets/project-mcp-image-gen.webp";
 import projectYesBill from "@/assets/project-yesbill.webp";
 import projectHeliosConnect from "@/assets/project-heliosconnect.webp";
+import projectRelayNest from "@/assets/project-relaynest.webp";
+import projectResumeBuilderWin from "@/assets/project-resume-builder-win.webp";
+import projectResumeBuilder from "@/assets/project-resume-builder.webp";
 import katonicLogo from "@/assets/logos/katonic-logo.png";
 import sectonaLogo from "@/assets/logos/sectona-logo.png";
 import mseiLogo from "@/assets/logos/msei-logo.svg";
@@ -96,6 +99,30 @@ export const resumeData = {
     ],
     projects: [
         {
+            title: "RelayNest – Telegram Bot & AI Workflow Platform",
+            description: "Multi-tenant no-code Telegram bot builder, visual React Flow automation studio, and RAG Knowledge Base platform. Features two-way BotFather sync, autonomous 24/7 AI agents, scoped API keys with in-app Swagger UI, Razorpay billing, and Cloudflare Workers edge deployment.",
+            tech: ["Next.js 15", "TypeScript", "Supabase", "Telegram API", "React Flow", "Milvus RAG", "Cloudflare Workers"],
+            link: "https://github.com/Ishan96Dev/relaynest",
+            appLink: "https://relaynest.ishanrock1234.workers.dev",
+            image: projectRelayNest
+        },
+        {
+            title: "Dynamic Resume Builder (Windows Desktop)",
+            description: "Native Windows 10/11 desktop app built with Flask, pywebview (WebView2), and PyInstaller that turns form details and profile photos into styled Word (.docx) resumes. Supports LinkedIn OAuth sign-in, LinkedIn PDF & ZIP data-export auto-prefill, and automated CI/CD .exe release builds.",
+            tech: ["Python", "Flask", "pywebview", "PyInstaller", "python-docx", "LinkedIn OAuth", "GitHub Actions"],
+            link: "https://github.com/Ishan96Dev/Dynamic-Resume-Builder-Windows",
+            downloadLink: "https://github.com/Ishan96Dev/Dynamic-Resume-Builder-Windows/releases/latest/download/DynamicResumeBuilder.exe",
+            downloadLabel: "Download .exe",
+            image: projectResumeBuilderWin
+        },
+        {
+            title: "Dynamic Resume Builder",
+            description: "Interactive Flask web application that transforms structured form inputs and optional profile photos into professionally formatted, downloadable .docx resumes, featuring LinkedIn OpenID Connect OAuth and LinkedIn PDF/ZIP archive auto-import.",
+            tech: ["Python", "Flask", "python-docx", "pypdf", "LinkedIn OAuth", "HTML/CSS"],
+            link: "https://github.com/Ishan96Dev/Dynamic-Resume-Builder",
+            image: projectResumeBuilder
+        },
+        {
             title: "MCP OpenAI Image Generator",
             description: "A secure MCP (Model Context Protocol) server for generating images using OpenAI GPT Image models. Integrates with Claude Code, Cursor, VS Code & GitHub Copilot. Features rate limiting, API key validation, automatic workspace image saving, and production-ready deployment on Render.",
             tech: ["Python", "MCP", "OpenAI API", "DALL-E 3", "Docker", "Render"],
@@ -107,6 +134,7 @@ export const resumeData = {
             description: "Full-stack AI-powered household service billing tracker. Mark YES/NO deliveries, auto-calculate monthly bills, export PDF invoices, and get AI-generated summaries. Built with React, FastAPI, Supabase & GPT — supports OpenAI, Anthropic, and Google AI.",
             tech: ["React", "FastAPI", "Supabase", "PostgreSQL", "OpenAI GPT", "Python"],
             link: "https://github.com/Ishan96Dev/YesBill",
+            appLink: "https://yesbill.vercel.app",
             image: projectYesBill
         },
         {
@@ -114,6 +142,7 @@ export const resumeData = {
             description: "AI-powered sentiment analysis web app built with Streamlit & TextBlob NLP. Real-time emotion detection with confidence scoring, security features, and professional UI.",
             tech: ["Streamlit", "TextBlob", "NLP", "Python"],
             link: "https://github.com/Ishan96Dev/SentimentScope-NLP-Sentiment-Analysis-App",
+            appLink: "https://sentimentscope-nlp-sentiment-analysis-app.streamlit.app",
             image: projectSentimentScope
         },
         {
@@ -121,6 +150,7 @@ export const resumeData = {
             description: "Open-source intelligent web-to-PDF converter. Transform entire websites into professional PDF documents with smart crawling, sitemap detection, and beautiful formatting.",
             tech: ["React", "FastAPI", "TypeScript", "Python"],
             link: "https://github.com/Ishan96Dev/DocForge",
+            appLink: "https://ishan96dev.github.io/DocForge/",
             image: projectDocForge
         },
         {
@@ -128,6 +158,7 @@ export const resumeData = {
             description: "Advanced AI sentiment analysis with OpenAI GPT-4/GPT-5. Features real-time validation, reasoning transparency, 4-type classification, and confidence metrics.",
             tech: ["OpenAI API", "Streamlit", "Python", "GPT-4"],
             link: "https://github.com/Ishan96Dev/AI-Sentiment-Analyzer",
+            appLink: "https://sentiment-aianalyzer.streamlit.app",
             image: projectAISentiment
         },
         {
@@ -135,6 +166,7 @@ export const resumeData = {
             description: "A RAG-powered document analysis tool using OpenAI, CrewAI, and Milvus for intelligent document querying and knowledge extraction from large document corpora.",
             tech: ["RAG", "OpenAI", "CrewAI", "Milvus", "Python"],
             link: "https://github.com/Ishan96Dev/document-knowledge-retrieval",
+            appLink: "https://document-knowledge-retrieval.streamlit.app",
             image: projectDocumentRAG
         },
         {

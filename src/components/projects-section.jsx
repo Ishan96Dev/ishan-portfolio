@@ -2,18 +2,21 @@
 
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Github, ExternalLink } from 'lucide-react';
+import { Github, ExternalLink, Download } from 'lucide-react';
 import { resumeData } from '@/data/resume';
 
-// Live demo URLs for projects that have deployed instances
+// Fallback live demo URLs when project.appLink is not set directly
 const LIVE_DEMOS = {
-    'SentimentScope NLP Analyzer': 'https://huggingface.co/spaces/Ishan96Dev/SentimentScope',
-    'DocForge Web-to-PDF':          'https://docforge.streamlit.app',
-    'AI Sentiment Analyzer':        'https://ai-sentiment-analyzer.streamlit.app',
+    'SentimentScope NLP Analyzer': 'https://sentimentscope-nlp-sentiment-analysis-app.streamlit.app',
+    'DocForge Web-to-PDF':          'https://ishan96dev.github.io/DocForge/',
+    'AI Sentiment Analyzer':        'https://sentiment-aianalyzer.streamlit.app',
 };
 
-// Featured projects displayed in the primary grid
+// Featured projects displayed in the primary grid (3 rows × 3 columns)
 const FEATURED_IDS = [
+    'RelayNest – Telegram Bot & AI Workflow Platform',
+    'Dynamic Resume Builder (Windows Desktop)',
+    'Dynamic Resume Builder',
     'MCP OpenAI Image Generator',
     'YesBill – AI Billing Tracker',
     'Document Knowledge Retrieval',
@@ -29,7 +32,7 @@ const FEATURED_IDS = [
 // same height regardless of content length.
 function ProjectCard({ project }) {
     const shouldReduceMotion = useReducedMotion();
-    const liveUrl = LIVE_DEMOS[project.title];
+    const liveUrl = project.appLink ?? LIVE_DEMOS[project.title];
 
     return (
         <motion.article
@@ -112,11 +115,23 @@ function ProjectCard({ project }) {
                             href={liveUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            aria-label={`Open live demo of ${project.title} (opens in new tab)`}
+                            aria-label={`Open live app for ${project.title} (opens in new tab)`}
                             className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-full bg-teal-500/20 border border-teal-500/40 text-teal-400 hover:bg-teal-500/30 hover:border-teal-500/60 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
                         >
                             <ExternalLink size={14} aria-hidden="true" />
-                            Live Demo
+                            Live App
+                        </a>
+                    )}
+                    {project.downloadLink && (
+                        <a
+                            href={project.downloadLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Download Windows executable (.exe) for ${project.title} from GitHub Releases`}
+                            className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-full bg-blue-500/20 border border-blue-500/40 text-blue-400 hover:bg-blue-500/30 hover:border-blue-500/60 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+                        >
+                            <Download size={14} aria-hidden="true" />
+                            {project.downloadLabel ?? 'Download .exe'}
                         </a>
                     )}
                 </div>
