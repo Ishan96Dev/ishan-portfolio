@@ -5,6 +5,80 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Github, Star, GitFork, Code2, BookOpen, Activity, Flame } from 'lucide-react';
 
 const GITHUB_USERNAME = 'Ishan96Dev';
+const CACHE_KEY = 'ishan_gh_activity_cache_v1';
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes fresh client cache
+
+// Snapshot fallback used only if both /api/github and direct GitHub API are rate-limited
+const FALLBACK_PROFILE = {
+    public_repos: 16,
+    followers: 4,
+    following: 4,
+};
+
+const FALLBACK_REPOS = [
+    {
+        id: 1,
+        name: 'relaynest',
+        html_url: 'https://github.com/Ishan96Dev/relaynest',
+        description: 'A no-code Telegram bot builder and workflow automation platform that enables users to create custom bots, configure automation agents, connect external services, and manage everything through a centralized dashboard.',
+        language: 'TypeScript',
+        stargazers_count: 1,
+        forks_count: 0,
+    },
+    {
+        id: 2,
+        name: 'Dynamic-Resume-Builder-Windows',
+        html_url: 'https://github.com/Ishan96Dev/Dynamic-Resume-Builder-Windows',
+        description: 'Windows desktop app (Flask + pywebview, packaged with PyInstaller) that turns a form into a styled .docx resume with LinkedIn import.',
+        language: 'Python',
+        stargazers_count: 1,
+        forks_count: 0,
+    },
+    {
+        id: 3,
+        name: 'Dynamic-Resume-Builder',
+        html_url: 'https://github.com/Ishan96Dev/Dynamic-Resume-Builder',
+        description: 'Flask web app that turns structured form details and optional photo into a styled, downloadable .docx resume with LinkedIn import.',
+        language: 'Python',
+        stargazers_count: 1,
+        forks_count: 0,
+    },
+    {
+        id: 4,
+        name: 'ishan-portfolio',
+        html_url: 'https://github.com/Ishan96Dev/ishan-portfolio',
+        description: 'Official portfolio of Ishan Chakraborty - QA Engineer & AI/ML Specialist. Showcasing projects in AI, Automation, and Web Development.',
+        language: 'JavaScript',
+        stargazers_count: 1,
+        forks_count: 0,
+    },
+    {
+        id: 5,
+        name: 'YesBill',
+        html_url: 'https://github.com/Ishan96Dev/YesBill',
+        description: 'YesBill — AI-powered daily service billing tracker. Mark YES/NO deliveries, auto-calculate monthly bills, export PDF invoices, and get AI-generated summaries.',
+        language: 'JavaScript',
+        stargazers_count: 1,
+        forks_count: 0,
+    },
+    {
+        id: 6,
+        name: 'mcp-openai-image-generator',
+        html_url: 'https://github.com/Ishan96Dev/mcp-openai-image-generator',
+        description: 'A secure MCP (Model Context Protocol) server for generating images using OpenAI APIs for Claude Code, Cursor, VS Code, and GitHub Copilot.',
+        language: 'Python',
+        stargazers_count: 1,
+        forks_count: 1,
+    },
+    { id: 7, name: 'SentimentScope-NLP-Sentiment-Analysis-App', html_url: 'https://github.com/Ishan96Dev/SentimentScope-NLP-Sentiment-Analysis-App', language: 'Python', stargazers_count: 1, forks_count: 0 },
+    { id: 8, name: 'DocForge', html_url: 'https://github.com/Ishan96Dev/DocForge', language: 'TypeScript', stargazers_count: 1, forks_count: 0 },
+    { id: 9, name: 'AI-Sentiment-Analyzer', html_url: 'https://github.com/Ishan96Dev/AI-Sentiment-Analyzer', language: 'Python', stargazers_count: 0, forks_count: 0 },
+    { id: 10, name: 'document-knowledge-retrieval', html_url: 'https://github.com/Ishan96Dev/document-knowledge-retrieval', language: 'Python', stargazers_count: 1, forks_count: 0 },
+    { id: 11, name: 'ea-stock-streamlit-dashboard', html_url: 'https://github.com/Ishan96Dev/ea-stock-streamlit-dashboard', language: 'Python', stargazers_count: 1, forks_count: 0 },
+    { id: 12, name: 'digital-portfolio-app', html_url: 'https://github.com/Ishan96Dev/digital-portfolio-app', language: 'Python', stargazers_count: 2, forks_count: 0 },
+    { id: 13, name: 'robotframework-github-action', html_url: 'https://github.com/Ishan96Dev/robotframework-github-action', language: 'Shell', stargazers_count: 3, forks_count: 0 },
+    { id: 14, name: 'ML-Projects', html_url: 'https://github.com/Ishan96Dev/ML-Projects', language: 'Python', stargazers_count: 1, forks_count: 0 },
+];
 
 // Language colour map (most common)
 const LANG_COLORS = {
@@ -178,62 +252,125 @@ export function GitHubActivitySection() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    const fetchGitHub = useCallback(async () => {
-        try {
-            const [profileRes, reposRes] = await Promise.all([
-                fetch(`https://api.github.com/users/${GITHUB_USERNAME}`, {
-                    headers: { Accept: 'application/vnd.github+json' },
-                }),
-                fetch(`https://api.github.com/users/${GITHUB_USERNAME}/repos?per_page=100&sort=pushed`, {
-                    headers: { Accept: 'application/vnd.github+json' },
-                }),
-            ]);
-
-            if (!profileRes.ok || !reposRes.ok) {
-                throw new Error('GitHub API request failed');
+    const applyGitHubPayload = useCallback((profileData, reposData, contribRaw) => {
+        const langCounts = {};
+        for (const repo of reposData) {
+            if (repo.language) {
+                langCounts[repo.language] = (langCounts[repo.language] ?? 0) + 1;
             }
+        }
+        const sortedLangs = Object.entries(langCounts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([lang, count]) => ({ lang, count }));
 
-            const profileData = await profileRes.json();
-            const reposData = await reposRes.json();
+        setProfile(profileData);
+        setRepos(reposData.slice(0, 6));
+        setLangStats(sortedLangs);
+        setAllRepos(reposData);
 
-            // Aggregate language usage counts
-            const langCounts = {};
-            for (const repo of reposData) {
-                if (repo.language) {
-                    langCounts[repo.language] = (langCounts[repo.language] ?? 0) + 1;
+        if (contribRaw && Array.isArray(contribRaw.contributions)) {
+            const days = contribRaw.contributions;
+            const total = Object.values(contribRaw.total ?? {}).reduce((a, b) => a + b, 0);
+            setContrib({ days, total, ...computeStreaks(days) });
+        }
+    }, []);
+
+    const fetchGitHub = useCallback(async () => {
+        let cached = null;
+        try {
+            const raw = window.localStorage.getItem(CACHE_KEY);
+            if (raw) {
+                cached = JSON.parse(raw);
+                if (cached && Date.now() - cached.ts < CACHE_TTL_MS && cached.profile && cached.repos) {
+                    applyGitHubPayload(cached.profile, cached.repos, cached.contrib);
+                    setLoading(false);
+                    return;
                 }
             }
-            const sortedLangs = Object.entries(langCounts)
-                .sort((a, b) => b[1] - a[1])
-                .slice(0, 5)
-                .map(([lang, count]) => ({ lang, count }));
+        } catch {
+            /* ignore storage errors */
+        }
 
-            setProfile(profileData);
-            // Show 6 most recently pushed repos
-            setRepos(reposData.slice(0, 6));
-            setLangStats(sortedLangs);
-            setAllRepos(reposData);
-
-            // Contribution calendar (non-fatal if unavailable)
+        // Fetch contribution calendar independently so GitHub REST rate limits never block the graph
+        const fetchContribDirect = async () => {
             try {
                 const cRes = await fetch(
                     `https://github-contributions-api.jogruber.de/v4/${GITHUB_USERNAME}?y=last`
                 );
-                if (cRes.ok) {
-                    const cData = await cRes.json();
-                    const days = cData.contributions ?? [];
-                    const total = Object.values(cData.total ?? {}).reduce((a, b) => a + b, 0);
-                    setContrib({ days, total, ...computeStreaks(days) });
+                return cRes.ok ? await cRes.json() : null;
+            } catch {
+                return null;
+            }
+        };
+
+        try {
+            // 1. Prefer server-cached Next.js API route (avoids per-visitor IP rate limits on Vercel)
+            let profileData = null;
+            let reposData = null;
+            let contribRaw = null;
+
+            try {
+                const apiRes = await fetch('/api/github');
+                if (apiRes.ok) {
+                    const data = await apiRes.json();
+                    profileData = data.profile;
+                    reposData = data.repos;
+                    contribRaw = data.contrib;
                 }
             } catch {
-                /* graph simply stays hidden */
+                /* fall through to direct GitHub fetch */
+            }
+
+            // 2. Fallback to direct GitHub REST API if /api/github is unavailable
+            if (!profileData || !reposData) {
+                const [profileRes, reposRes] = await Promise.all([
+                    fetch(`https://api.github.com/users/${GITHUB_USERNAME}`, {
+                        headers: { Accept: 'application/vnd.github+json' },
+                    }),
+                    fetch(`https://api.github.com/users/${GITHUB_USERNAME}/repos?per_page=100&sort=pushed`, {
+                        headers: { Accept: 'application/vnd.github+json' },
+                    }),
+                ]);
+
+                if (profileRes.ok && reposRes.ok) {
+                    profileData = await profileRes.json();
+                    reposData = await reposRes.json();
+                }
+            }
+
+            if (!contribRaw) {
+                contribRaw = await fetchContribDirect();
+            }
+
+            // 3. Use live data if available; otherwise use stale cache or built-in snapshot so UI never breaks
+            if (profileData && reposData) {
+                applyGitHubPayload(profileData, reposData, contribRaw);
+                try {
+                    window.localStorage.setItem(
+                        CACHE_KEY,
+                        JSON.stringify({ ts: Date.now(), profile: profileData, repos: reposData, contrib: contribRaw })
+                    );
+                } catch {
+                    /* ignore quota errors */
+                }
+            } else if (cached?.profile && cached?.repos) {
+                applyGitHubPayload(cached.profile, cached.repos, contribRaw ?? cached.contrib);
+            } else {
+                applyGitHubPayload(FALLBACK_PROFILE, FALLBACK_REPOS, contribRaw);
             }
         } catch {
-            setError('Could not load GitHub data. Please check back later.');
+            const contribRaw = await fetchContribDirect();
+            if (cached?.profile && cached?.repos) {
+                applyGitHubPayload(cached.profile, cached.repos, contribRaw ?? cached.contrib);
+            } else {
+                applyGitHubPayload(FALLBACK_PROFILE, FALLBACK_REPOS, contribRaw);
+            }
         } finally {
+            setError(null);
             setLoading(false);
         }
-    }, []);
+    }, [applyGitHubPayload]);
 
     const totalStars = allRepos.reduce((s, r) => s + r.stargazers_count, 0);
     const totalForks = allRepos.reduce((s, r) => s + r.forks_count, 0);
