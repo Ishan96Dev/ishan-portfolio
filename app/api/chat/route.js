@@ -19,10 +19,11 @@ export const dynamic = 'force-dynamic';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const DEFAULT_MODEL = process.env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash';
-const FALLBACK_MODEL = process.env.NVIDIA_FALLBACK_MODEL || '';
+const FALLBACK_MODEL = process.env.NVIDIA_FALLBACK_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b';
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 3;
-const UPSTREAM_TIMEOUT_MS = 28000;
+const PRIMARY_CONNECT_TIMEOUT_MS = 10000;
+const STREAM_TOTAL_TIMEOUT_MS = 35000;
 
 function sseFrame(obj) {
     return `data: ${JSON.stringify(obj)}\n\n`;
@@ -33,14 +34,16 @@ function sseFrame(obj) {
  * Streams `reasoning_content` as `thinking` events, `content` as `token` events,
  * and accumulates any streamed `tool_calls`.
  */
-async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signal }) {
+async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signal, connectTimeoutMs = STREAM_TOTAL_TIMEOUT_MS }) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(new Error('Upstream timeout')), UPSTREAM_TIMEOUT_MS);
+    let connectTimer = setTimeout(() => controller.abort(new Error('Upstream connect timeout')), connectTimeoutMs);
+    const totalTimer = setTimeout(() => controller.abort(new Error('Upstream total timeout')), STREAM_TOTAL_TIMEOUT_MS);
 
     const onParentAbort = () => controller.abort(new Error('Client aborted'));
     if (signal) {
         if (signal.aborted) {
-            clearTimeout(timeoutId);
+            clearTimeout(connectTimer);
+            clearTimeout(totalTimer);
             throw new Error('Client aborted');
         }
         signal.addEventListener('abort', onParentAbort, { once: true });
@@ -49,7 +52,7 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
     try {
         const payload = {
             model,
-            max_tokens: 1024,
+            max_tokens: 1536,
             stream: true,
             temperature: 0.5,
             top_p: 1,
@@ -73,6 +76,9 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
             body: JSON.stringify(payload),
             signal: controller.signal,
         });
+
+        clearTimeout(connectTimer);
+        connectTimer = null;
 
         if (!res.ok) {
             const errText = await res.text().catch(() => '');
@@ -152,7 +158,8 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
 
         return { content: fullContent, reasoning: fullReasoning, toolCalls };
     } finally {
-        clearTimeout(timeoutId);
+        if (connectTimer) clearTimeout(connectTimer);
+        clearTimeout(totalTimer);
         if (signal) signal.removeEventListener('abort', onParentAbort);
     }
 }
@@ -193,7 +200,7 @@ async function runGroundedFallback({ userText, activeSection, emit }) {
         if (res.widget) emit({ type: 'tool_result', id: 'fb_tour', name: 'navigate_to_section', widget: res.widget });
         summary = `I've scrolled you directly to **${res.toolResult.label}**. ${res.toolResult.summary}\n\nClick **Next** on the card above or ask me anything about this section!`;
     } else if (q.includes('jd') || q.includes('job description') || q.includes('good fit') || q.includes('requirements') || q.length > 260) {
-        const words = userText.match(/[A-Za-z0-9#+.\/-]{2,}/g) || [];
+        const words = userText.match(/[A-Za-z0-9#+./-]{2,}/g) || [];
         const res = await executeChatTool('match_job_description', {
             roleTitle: 'Submitted Role / JD Analysis',
             requiredSkills: words.slice(0, 35),
@@ -349,12 +356,16 @@ export async function POST(request) {
                                 useTools: round < MAX_TOOL_ROUNDS,
                                 emit,
                                 signal: request.signal,
+                                connectTimeoutMs:
+                                    round === 0 && FALLBACK_MODEL && activeModel !== FALLBACK_MODEL
+                                        ? PRIMARY_CONNECT_TIMEOUT_MS
+                                        : STREAM_TOTAL_TIMEOUT_MS,
                             });
                         } catch (err) {
-                            // If primary fails on round 0 and a fallback model is configured, try fallback model
+                            // If primary fails/times out on round 0, automatically fail over to fast NVIDIA backup model
                             if (round === 0 && FALLBACK_MODEL && activeModel !== FALLBACK_MODEL && !request.signal?.aborted) {
                                 activeModel = FALLBACK_MODEL;
-                                emit({ type: 'status', text: 'Switching to fast backup model…' });
+                                emit({ type: 'status', text: 'Routing via fast NVIDIA backup…' });
                                 result = await callNvidiaStream({
                                     apiKey,
                                     model: activeModel,
@@ -362,6 +373,7 @@ export async function POST(request) {
                                     useTools: true,
                                     emit,
                                     signal: request.signal,
+                                    connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
                                 });
                             } else {
                                 throw err;
@@ -418,7 +430,7 @@ export async function POST(request) {
                         });
                     }
                 }
-            } catch (err) {
+            } catch {
                 if (request.signal?.aborted) {
                     controller.close();
                     return;

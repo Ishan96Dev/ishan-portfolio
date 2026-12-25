@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
@@ -235,7 +235,7 @@ export function IshanChatbot() {
     const textareaRef = useRef(null);
 
     const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
-    const messages = activeThread?.messages || [];
+    const messages = useMemo(() => activeThread?.messages ?? [], [activeThread]);
 
     // 1. Hydrate threads from localStorage
     useEffect(() => {
@@ -289,28 +289,37 @@ export function IshanChatbot() {
         return () => clearTimeout(timer);
     }, []);
 
-    // 4. Section-aware IntersectionObserver across the portfolio
+    // 4. Section-aware detector across the portfolio (works reliably even for tall sections)
     useEffect(() => {
         const sectionIds = Object.keys(SECTION_PROMPTS);
-        const els = sectionIds
-            .map((id) => document.getElementById(id))
-            .filter(Boolean);
-        if (!els.length) return;
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                const visible = entries
-                    .filter((e) => e.isIntersecting)
-                    .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-                if (visible[0]?.target?.id) {
-                    setActiveSection(visible[0].target.id);
+        const detectActive = () => {
+            const pivot = window.innerHeight * 0.35;
+            let current = 'hero';
+            for (const id of sectionIds) {
+                const el = document.getElementById(id);
+                if (!el) continue;
+                const rect = el.getBoundingClientRect();
+                if (rect.top <= pivot && rect.bottom > 80) {
+                    current = id;
                 }
-            },
-            { threshold: [0.25, 0.5], rootMargin: '-15% 0px -35% 0px' }
-        );
+            }
+            setActiveSection(current);
+        };
 
-        els.forEach((el) => observer.observe(el));
-        return () => observer.disconnect();
+        detectActive();
+        let rafId = null;
+        const onScroll = () => {
+            if (rafId) return;
+            rafId = window.requestAnimationFrame(() => {
+                rafId = null;
+                detectActive();
+            });
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => {
+            window.removeEventListener('scroll', onScroll);
+            if (rafId) window.cancelAnimationFrame(rafId);
+        };
     }, []);
 
     // 5. Global keyboard shortcuts: Ctrl/Cmd+K to toggle, Esc to close

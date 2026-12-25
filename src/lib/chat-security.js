@@ -112,11 +112,17 @@ export function validateOrigin(request) {
 const VALID_MODES = new Set(['overview', 'recruiter', 'engineer']);
 const MAX_MESSAGES = 16;
 const MAX_MESSAGE_CHARS = 4000;
-const CONTROL_CHARS_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
-
 export function sanitizeText(value, maxLen = MAX_MESSAGE_CHARS) {
     if (typeof value !== 'string') return '';
-    return value.replace(CONTROL_CHARS_RE, '').trim().slice(0, maxLen);
+    let out = '';
+    for (let i = 0; i < value.length && out.length < maxLen; i++) {
+        const code = value.charCodeAt(i);
+        // Keep tab (9), LF (10), CR (13), and printable chars >= 32 (excluding DEL 127)
+        if (code === 9 || code === 10 || code === 13 || (code >= 32 && code !== 127)) {
+            out += value[i];
+        }
+    }
+    return out.trim();
 }
 
 export function validateChatPayload(body) {
