@@ -118,6 +118,7 @@ jobs:
   gigw-va-ca-scan:
     name: GIGW 3.0, VA/CA Security & Optimization Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: build-and-lint
 
     steps:

@@ -72,6 +72,7 @@ function walkFiles(dir, exts = ['.js', '.jsx', '.ts', '.tsx', '.css']) {
 }
 
 let serverProc = null;
+let fatalError = false;
 
 try {
     if (!externalBaseUrl) {
@@ -86,13 +87,18 @@ try {
             GITHUB_STORAGE_TOKEN: '',
             ADMIN_DASHBOARD_SECRET: process.env.ADMIN_DASHBOARD_SECRET || 'ci-scan-ephemeral-secret',
         };
+        const nextBin = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
         serverProc = spawn(
-            process.platform === 'win32' ? 'cmd.exe' : 'npx',
-            process.platform === 'win32'
-                ? ['/c', 'npx', 'next', 'start', '-p', String(PORT), '-H', '127.0.0.1']
-                : ['next', 'start', '-p', String(PORT), '-H', '127.0.0.1'],
-            { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] }
+            process.execPath,
+            [nextBin, 'start', '-p', String(PORT), '-H', '127.0.0.1'],
+            {
+                cwd: ROOT,
+                env,
+                stdio: 'ignore',
+                detached: process.platform !== 'win32',
+            }
         );
+        serverProc.unref();
         await waitForReady(BASE_URL);
     }
 
@@ -342,13 +348,20 @@ try {
     if (hasFailure) {
         process.exitCode = 1;
     }
+} catch (err) {
+    fatalError = true;
+    console.error('[FATAL]', err);
 } finally {
-    if (serverProc) {
+    if (serverProc && serverProc.pid) {
         try {
-            if (process.platform === 'win32' && serverProc.pid) {
+            if (process.platform === 'win32') {
                 spawn('taskkill', ['/PID', String(serverProc.pid), '/T', '/F'], { stdio: 'ignore' });
             } else {
-                serverProc.kill('SIGTERM');
+                try {
+                    process.kill(-serverProc.pid, 'SIGTERM');
+                } catch {
+                    serverProc.kill('SIGTERM');
+                }
             }
         } catch {
             /* ignore */
@@ -363,4 +376,5 @@ try {
             /* ignore */
         }
     }
+    process.exit(hasFailure || fatalError ? 1 : 0);
 }
