@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
+import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 import {
     ExternalLink,
     Github,
@@ -68,19 +69,30 @@ function ProjectCardsWidget({ projects = [] }) {
                         className="rounded-xl overflow-hidden border border-neutral-800 bg-neutral-950/80 hover:border-teal-500/40 transition-colors"
                     >
                         {img && (
-                            <div className="relative h-28 w-full overflow-hidden border-b border-neutral-800/80">
-                                <Image
-                                    src={img}
-                                    alt={`${p.title} live snapshot`}
-                                    fill
-                                    className="object-cover object-top"
-                                    sizes="360px"
-                                />
-                                <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/90 via-transparent to-transparent" />
-                                <span className="absolute top-2 right-2 text-[10px] font-medium px-2 py-0.5 rounded-full bg-neutral-950/80 border border-white/10 text-teal-300 backdrop-blur-sm">
-                                    {p.category}
-                                </span>
-                            </div>
+                            <PreviewTooltip
+                                variant="image"
+                                image={img}
+                                imageAlt={`${p.title} live snapshot`}
+                                title={p.title}
+                                badge={p.liveUrl ? 'Live App' : p.category}
+                                description={p.description}
+                                tags={p.tech || []}
+                                className="block w-full"
+                            >
+                                <div className="relative h-28 w-full overflow-hidden border-b border-neutral-800/80 cursor-zoom-in">
+                                    <Image
+                                        src={img}
+                                        alt={`${p.title} live snapshot`}
+                                        fill
+                                        className="object-cover object-top"
+                                        sizes="360px"
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/90 via-transparent to-transparent" />
+                                    <span className="absolute top-2 right-2 text-[10px] font-medium px-2 py-0.5 rounded-full bg-neutral-950/80 border border-white/10 text-teal-300 backdrop-blur-sm">
+                                        {p.category}
+                                    </span>
+                                </div>
+                            </PreviewTooltip>
                         )}
                         <div className="p-3 space-y-2">
                             <p className="text-xs font-bold text-neutral-100 leading-snug">{p.title}</p>
@@ -99,37 +111,59 @@ function ProjectCardsWidget({ projects = [] }) {
                             </div>
                             <div className="flex flex-wrap gap-2 pt-1">
                                 {p.liveUrl && (
-                                    <a
-                                        href={p.liveUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-teal-500/20 border border-teal-500/40 text-teal-300 hover:bg-teal-500/30 transition-colors"
+                                    <PreviewTooltip
+                                        variant="link"
+                                        url={p.liveUrl}
+                                        title={p.title}
+                                        badge="Live Deployment"
+                                        description={p.description}
                                     >
-                                        <ExternalLink size={11} aria-hidden="true" />
-                                        Live App
-                                    </a>
+                                        <a
+                                            href={p.liveUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-teal-500/20 border border-teal-500/40 text-teal-300 hover:bg-teal-500/30 transition-colors"
+                                        >
+                                            <ExternalLink size={11} aria-hidden="true" />
+                                            Live App
+                                        </a>
+                                    </PreviewTooltip>
                                 )}
                                 {p.githubUrl && (
-                                    <a
-                                        href={p.githubUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/5 border border-neutral-700 text-neutral-300 hover:border-neutral-500 transition-colors"
+                                    <PreviewTooltip
+                                        variant="link"
+                                        url={p.githubUrl}
+                                        title={`${p.title.split('–')[0].trim()} — Source Code`}
+                                        badge="GitHub Repo"
+                                        description={`Inspect repository, README, architecture & commits (${(p.tech || []).slice(0, 4).join(', ')}).`}
                                     >
-                                        <Github size={11} aria-hidden="true" />
-                                        GitHub
-                                    </a>
+                                        <a
+                                            href={p.githubUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/5 border border-neutral-700 text-neutral-300 hover:border-neutral-500 transition-colors"
+                                        >
+                                            <Github size={11} aria-hidden="true" />
+                                            GitHub
+                                        </a>
+                                    </PreviewTooltip>
                                 )}
                                 {p.downloadUrl && (
-                                    <a
-                                        href={p.downloadUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-blue-500/20 border border-blue-500/40 text-blue-300 hover:bg-blue-500/30 transition-colors"
+                                    <PreviewTooltip
+                                        variant="detail"
+                                        title="Windows Executable (.exe)"
+                                        description="Direct download from GitHub Releases (Windows 10/11)."
                                     >
-                                        <Download size={11} aria-hidden="true" />
-                                        Download .exe
-                                    </a>
+                                        <a
+                                            href={p.downloadUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full bg-blue-500/20 border border-blue-500/40 text-blue-300 hover:bg-blue-500/30 transition-colors"
+                                        >
+                                            <Download size={11} aria-hidden="true" />
+                                            Download .exe
+                                        </a>
+                                    </PreviewTooltip>
                                 )}
                             </div>
                         </div>
@@ -232,15 +266,23 @@ function ExperienceCardsWidget({ experience = [] }) {
                                 {exp.companyInfo.industry}
                             </span>
                             {exp.companyInfo.website && (
-                                <a
-                                    href={exp.companyInfo.website}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-teal-400 hover:text-teal-300 font-medium"
+                                <PreviewTooltip
+                                    variant="link"
+                                    url={exp.companyInfo.website}
+                                    title={exp.company}
+                                    badge={exp.companyInfo.headquarters}
+                                    description={exp.companyInfo.overview}
                                 >
-                                    {exp.companyInfo.websiteLabel}
-                                    <ExternalLink size={10} aria-hidden="true" />
-                                </a>
+                                    <a
+                                        href={exp.companyInfo.website}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-teal-400 hover:text-teal-300 font-medium"
+                                    >
+                                        {exp.companyInfo.websiteLabel}
+                                        <ExternalLink size={10} aria-hidden="true" />
+                                    </a>
+                                </PreviewTooltip>
                             )}
                         </div>
                     )}
@@ -335,18 +377,31 @@ function JdMatchCardWidget({
             {domainBars.length > 0 && (
                 <div className="space-y-1.5">
                     {domainBars.map((b) => (
-                        <div key={b.label} className="space-y-0.5">
-                            <div className="flex justify-between text-[10.5px] text-neutral-300">
-                                <span>{b.label}</span>
-                                <span className="font-mono text-teal-300">{b.pct}%</span>
+                        <PreviewTooltip
+                            key={b.label}
+                            variant="data"
+                            title={b.label}
+                            badge={`${b.pct}%`}
+                            description="Computed from Ishan's MSE, Katonic.ai, and live project stack alignment."
+                            metrics={[
+                                { label: 'Domain Alignment', value: `${b.pct}%`, accent: 'text-teal-300' },
+                                { label: 'Overall Verdict', value: verdict, accent: 'text-emerald-300' },
+                            ]}
+                            className="block w-full"
+                        >
+                            <div className="space-y-0.5 cursor-default">
+                                <div className="flex justify-between text-[10.5px] text-neutral-300">
+                                    <span>{b.label}</span>
+                                    <span className="font-mono text-teal-300">{b.pct}%</span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-neutral-800 overflow-hidden">
+                                    <div
+                                        className="h-full rounded-full bg-gradient-to-r from-teal-500 to-blue-500"
+                                        style={{ width: `${b.pct}%` }}
+                                    />
+                                </div>
                             </div>
-                            <div className="h-1.5 rounded-full bg-neutral-800 overflow-hidden">
-                                <div
-                                    className="h-full rounded-full bg-gradient-to-r from-teal-500 to-blue-500"
-                                    style={{ width: `${b.pct}%` }}
-                                />
-                            </div>
-                        </div>
+                        </PreviewTooltip>
                     ))}
                 </div>
             )}

@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Github, Star, GitFork, Code2, BookOpen, Activity, Flame } from 'lucide-react';
 
 const GITHUB_USERNAME = 'Ishan96Dev';
-const CACHE_KEY = 'ishan_gh_activity_cache_v2';
+const GH_CACHE_ID = 'ishan_gh_activity_cache_v2';
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes fresh client cache
 
 // Snapshot fallback used only if both /api/github and direct GitHub API are rate-limited
@@ -106,7 +106,7 @@ function StatBadge({ label, value, icon: Icon, color }) {
             /* WCAG 2.3.3 — lift animation only when motion is allowed; no dependency on shouldReduceMotion
                here because StatBadge is a simple presentational component — parent handles gating */
             whileHover={{ y: -4, scale: 1.03, transition: { duration: 0.18 } }}
-            className={`flex flex-col items-center justify-center h-full min-h-[128px] p-5 rounded-2xl bg-neutral-900/70 border ${color} gap-1 cursor-default`}
+            className={`flex flex-col items-center justify-center h-full min-h-[108px] sm:min-h-[128px] p-3.5 sm:p-5 rounded-2xl bg-neutral-900/70 border ${color} gap-1 cursor-default`}
         >
             <Icon size={22} className="text-neutral-400 mb-1" aria-hidden="true" />
             <p className="text-2xl font-bold text-neutral-100">{value}</p>
@@ -184,23 +184,34 @@ function computeStreaks(days) {
 }
 
 function ContributionGraph({ days, total }) {
+    const [hoveredDay, setHoveredDay] = useState(null);
+
     return (
-        <div className="p-5 rounded-2xl bg-neutral-900/60 border border-neutral-800">
+        <div className="p-5 rounded-2xl bg-neutral-900/60 border border-neutral-800 relative">
             <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                 <h3 className="text-base font-semibold text-neutral-300">Contribution Graph</h3>
-                <span className="text-xs text-neutral-500">{total} contributions in the last year</span>
+                <div className="flex items-center gap-3">
+                    {hoveredDay ? (
+                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300 font-medium">
+                            {hoveredDay.count} {hoveredDay.count === 1 ? 'contribution' : 'contributions'} on {hoveredDay.date}
+                        </span>
+                    ) : (
+                        <span className="text-xs text-neutral-500">{total} contributions in the last year</span>
+                    )}
+                </div>
             </div>
             <div className="overflow-x-auto pb-2">
                 <div
                     className="grid grid-flow-col grid-rows-7 gap-[3px] w-max mx-auto"
                     role="img"
                     aria-label={`GitHub contribution graph: ${total} contributions in the last year`}
+                    onMouseLeave={() => setHoveredDay(null)}
                 >
                     {days.map((d) => (
                         <div
                             key={d.date}
-                            title={`${d.count} contributions on ${d.date}`}
-                            className="w-[11px] h-[11px] rounded-[2px]"
+                            onMouseEnter={() => setHoveredDay(d)}
+                            className="w-[11px] h-[11px] rounded-[2px] transition-transform hover:scale-125 hover:ring-1 hover:ring-teal-300 cursor-pointer"
                             style={{ backgroundColor: LEVEL_COLORS[d.level] ?? LEVEL_COLORS[0] }}
                         />
                     ))}
@@ -288,7 +299,7 @@ export function GitHubActivitySection() {
     const fetchGitHub = useCallback(async () => {
         let cached = null;
         try {
-            const raw = window.localStorage.getItem(CACHE_KEY);
+            const raw = window.localStorage.getItem(GH_CACHE_ID);
             if (raw) {
                 cached = JSON.parse(raw);
                 if (cached && Date.now() - cached.ts < CACHE_TTL_MS && cached.profile && cached.repos) {
@@ -357,7 +368,7 @@ export function GitHubActivitySection() {
                 applyGitHubPayload(profileData, reposData, contribRaw);
                 try {
                     window.localStorage.setItem(
-                        CACHE_KEY,
+                        GH_CACHE_ID,
                         JSON.stringify({ ts: Date.now(), profile: profileData, repos: reposData, contrib: contribRaw })
                     );
                 } catch {
@@ -392,7 +403,7 @@ export function GitHubActivitySection() {
         <section
             id="github"
             aria-labelledby="github-heading"
-            className="py-24 px-6 md:px-12 relative bg-neutral-950 overflow-hidden"
+            className="py-16 sm:py-24 px-4 sm:px-6 md:px-12 relative bg-neutral-950 overflow-hidden"
         >
             {/* Decorative background */}
             <div className="absolute inset-0 pointer-events-none" aria-hidden="true">

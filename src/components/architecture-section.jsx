@@ -281,7 +281,7 @@ export function ArchitectureSection() {
         <section
             id="architecture"
             aria-labelledby="arch-heading"
-            className="py-24 px-6 md:px-12 relative bg-background overflow-hidden"
+            className="py-16 sm:py-24 px-4 sm:px-6 md:px-12 relative bg-background overflow-hidden"
         >
             {/* Decorative background */}
             <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
@@ -358,7 +358,7 @@ export function ArchitectureSection() {
 
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
                         {/* SVG diagram */}
-                        <div className="lg:col-span-2 p-6 border-b lg:border-b-0 lg:border-r border-neutral-800">
+                        <div className="lg:col-span-2 p-3 sm:p-6 border-b lg:border-b-0 lg:border-r border-neutral-800">
                             <div className="flex items-center justify-end gap-2 mb-3" role="group" aria-label="Diagram zoom controls">
                                 <span className="text-xs text-neutral-500 mr-1 tabular-nums" aria-live="polite">
                                     {Math.round(zoom * 100)}%

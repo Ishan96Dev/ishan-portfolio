@@ -1,0 +1,19 @@
+title = "Gitleaks configuration for ishan-portfolio"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Allow browser storage IDs and .env.example placeholders"
+regexes = [
+  '''ishan_(ai|gh)_[a-z0-9_]+_v[0-9]+''',
+  '''your_nvidia_api_key_here''',
+  '''change_this_to_a_strong_secret''',
+  '''your_upstash_redis_token''',
+  '''vercel_blob_rw_your_token_here''',
+  '''ghp_your_gist_only_token''',
+  '''ghp_your_token_here''',
+]
+paths = [
+  '''^\.env\.example$''',
+]

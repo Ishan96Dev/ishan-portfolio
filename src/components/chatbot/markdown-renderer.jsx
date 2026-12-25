@@ -2,6 +2,30 @@
 
 import React, { useState } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
+import { PreviewTooltip } from '@/components/ui/preview-tooltip';
+
+const KNOWN_LINK_PREVIEWS = [
+    { match: 'mseindia.com', title: 'Metropolitan Stock Exchange of India (MSE)', badge: 'Official Site', description: 'SEBI-regulated national stock exchange operating across Equities, Derivatives, Currency, Debt, and SME markets (SX40 benchmark).' },
+    { match: 'katonic.ai', title: 'Katonic.ai — Enterprise AI & MLOps', badge: 'Official Site', description: 'Sovereign enterprise Generative AI and MLOps platform for building, testing, and governing LLM agents.' },
+    { match: 'sectona.com', title: 'Sectona — Privileged Access Management', badge: 'Official Site', description: 'Cybersecurity platform delivering PAM, endpoint privilege security, and session governance.' },
+    { match: 'creator-nexus-studio.vercel.app', title: 'Creator Nexus Studio (Live App)', badge: 'Live App', description: 'Dual YouTube & Instagram creator portfolio studio with SSE live sync, HD players, Recharts insights & Nexus AI.' },
+    { match: 'relaynest.ishanrock1234.workers.dev', title: 'RelayNest (Live App)', badge: 'Live App', description: 'No-code Telegram bot builder, React Flow automation studio, RAG Knowledge Base & AI agents on Cloudflare Workers.' },
+    { match: 'yesbill.vercel.app', title: 'YesBill — AI Billing Tracker', badge: 'Live App', description: 'Full-stack household service tracker with daily delivery logs, auto monthly bills, PDF invoices & AI summaries.' },
+    { match: 'ishan96dev.github.io/docforge', title: 'DocForge Web-to-PDF', badge: 'Live App', description: 'Intelligent open-source website crawler that converts documentation & web pages into structured PDFs.' },
+    { match: 'github.com/ishan96dev', title: 'Ishan96Dev on GitHub', badge: 'GitHub', description: 'Source repositories, releases, CI/CD workflows, and open-source AI/Full Stack projects by Ishan Chakraborty.' },
+    { match: 'linkedin.com/in/ishan-chakraborty', title: 'Ishan Chakraborty — LinkedIn', badge: 'LinkedIn', description: 'Professional profile, career history at MSE & Katonic.ai, and direct networking.' },
+];
+
+function getLinkPreviewMeta(href, label) {
+    const low = String(href || '').toLowerCase();
+    const hit = KNOWN_LINK_PREVIEWS.find((k) => low.includes(k.match));
+    if (hit) return hit;
+    return {
+        title: label || '',
+        badge: 'Live Web',
+        description: '',
+    };
+}
 
 /**
  * XSS-safe React Markdown renderer supporting every chat formatting type:
@@ -92,17 +116,37 @@ function renderInline(text, keyPrefix = 'in') {
             if (linkMatch && isSafeUrl(linkMatch[2])) {
                 const href = linkMatch[2].trim();
                 const external = href.startsWith('http://') || href.startsWith('https://');
+                const meta = getLinkPreviewMeta(href, linkMatch[1]);
                 parts.push(
-                    <a
-                        key={key}
-                        href={href}
-                        target={external ? '_blank' : undefined}
-                        rel={external ? 'noopener noreferrer' : undefined}
-                        className="inline-flex items-center gap-0.5 text-teal-400 hover:text-teal-300 underline underline-offset-2 decoration-teal-500/40 transition-colors"
-                    >
-                        {linkMatch[1]}
-                        {external && <ExternalLink size={10} className="inline flex-shrink-0" aria-hidden="true" />}
-                    </a>
+                    external ? (
+                        <PreviewTooltip
+                            key={key}
+                            variant="link"
+                            url={href}
+                            title={meta.title}
+                            badge={meta.badge}
+                            description={meta.description}
+                            className="inline"
+                        >
+                            <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 text-teal-400 hover:text-teal-300 underline underline-offset-2 decoration-teal-500/40 transition-colors"
+                            >
+                                {linkMatch[1]}
+                                <ExternalLink size={10} className="inline flex-shrink-0" aria-hidden="true" />
+                            </a>
+                        </PreviewTooltip>
+                    ) : (
+                        <a
+                            key={key}
+                            href={href}
+                            className="inline-flex items-center gap-0.5 text-teal-400 hover:text-teal-300 underline underline-offset-2 decoration-teal-500/40 transition-colors"
+                        >
+                            {linkMatch[1]}
+                        </a>
+                    )
                 );
             } else {
                 parts.push(token);

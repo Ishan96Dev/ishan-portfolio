@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Building2, ExternalLink, MapPin } from 'lucide-react';
 import { resumeData } from '@/data/resume';
+import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 
 // Per-experience achievements (using only factual information from the resume)
 const ACHIEVEMENTS = {
@@ -57,7 +58,7 @@ function ExperienceCard({ exp, index }) {
             whileInView={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-100px' }}
             transition={{ duration: 0.5, delay: shouldReduceMotion ? 0 : index * 0.1, ease: 'easeOut' }}
-            className="mb-10 md:ml-12 relative pl-10 md:pl-0"
+            className="mb-8 sm:mb-10 md:ml-12 relative pl-7 sm:pl-10 md:pl-0"
         >
             {/* Timeline dot — decorative, hidden from AT */}
             <span
@@ -69,7 +70,7 @@ function ExperienceCard({ exp, index }) {
 
             <motion.article
                 whileHover={shouldReduceMotion ? undefined : { scale: 1.015, transition: { duration: 0.2 } }}
-                className="p-6 md:p-8 rounded-2xl bg-neutral-900/50 border border-neutral-800 hover:border-teal-500/30 transition-all duration-300 relative group"
+                className="p-4 sm:p-6 md:p-8 rounded-2xl bg-neutral-900/50 border border-neutral-800 hover:border-teal-500/30 transition-all duration-300 relative group"
                 aria-label={`${exp.role} at ${exp.company}`}
             >
                 {/* Decorative hover glow — hidden from AT */}
@@ -81,10 +82,10 @@ function ExperienceCard({ exp, index }) {
                 <div className="relative">
                     {/* Header row */}
                     <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 mb-5">
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                             {/* Company logo */}
                             {exp.logo ? (
-                                <div className="relative w-14 h-14 rounded-xl bg-white/5 flex items-center justify-center flex-shrink-0 ring-1 ring-neutral-700 p-2">
+                                <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-white/5 flex items-center justify-center flex-shrink-0 ring-1 ring-neutral-700 p-2">
                                     <Image
                                         src={exp.logo}
                                         alt={`${exp.company} logo`}
@@ -135,16 +136,24 @@ function ExperienceCard({ exp, index }) {
                                     )}
                                 </div>
                                 {exp.companyInfo.website && (
-                                    <a
-                                        href={exp.companyInfo.website}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        aria-label={`Visit ${exp.company} official website at ${exp.companyInfo.websiteLabel} (opens in new tab)`}
-                                        className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-teal-500/10 border border-teal-500/25 text-teal-300 hover:bg-teal-500/20 hover:border-teal-400/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                                    <PreviewTooltip
+                                        variant="link"
+                                        url={exp.companyInfo.website}
+                                        title={exp.company}
+                                        badge={exp.companyInfo.headquarters}
+                                        description={exp.companyInfo.overview}
                                     >
-                                        {exp.companyInfo.websiteLabel}
-                                        <ExternalLink size={11} aria-hidden="true" />
-                                    </a>
+                                        <a
+                                            href={exp.companyInfo.website}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            aria-label={`Visit ${exp.company} official website at ${exp.companyInfo.websiteLabel} (opens in new tab)`}
+                                            className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-teal-500/10 border border-teal-500/25 text-teal-300 hover:bg-teal-500/20 hover:border-teal-400/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                                        >
+                                            {exp.companyInfo.websiteLabel}
+                                            <ExternalLink size={11} aria-hidden="true" />
+                                        </a>
+                                    </PreviewTooltip>
                                 )}
                             </div>
                             <p className="text-xs text-neutral-400 leading-relaxed">
@@ -210,7 +219,7 @@ export function ExperienceSection() {
         <section
             id="experience"
             aria-labelledby="experience-heading"
-            className="py-24 px-6 md:px-12 relative bg-neutral-950 overflow-hidden"
+            className="py-16 sm:py-24 px-4 sm:px-6 md:px-12 relative bg-neutral-950 overflow-hidden"
         >
             {/* Decorative background elements — hidden from AT */}
             <div className="absolute inset-0" aria-hidden="true">
@@ -238,7 +247,7 @@ export function ExperienceSection() {
                     </p>
                 </motion.div>
 
-                <div className="relative ml-4 md:ml-0 space-y-6">
+                <div className="relative ml-1 sm:ml-4 md:ml-0 space-y-6">
                     {/* Timeline line — decorative */}
                     <div
                         className="absolute left-[4px] md:left-[4px] top-4 bottom-4 w-[2px] bg-gradient-to-b from-teal-500/60 via-neutral-800 to-transparent"

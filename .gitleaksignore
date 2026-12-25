@@ -1,0 +1,2 @@
+# False positive: browser sessionStorage key name (not an API key or secret)
+c5823c8b4321bfba2d13742d1aa80e03f5818cd8:src/components/chatbot/ishan-chatbot.jsx:generic-api-key:48

@@ -187,7 +187,7 @@ export function SkillsSection() {
         <section
             id="skills"
             aria-labelledby="skills-heading"
-            className="py-24 px-6 md:px-12 relative bg-neutral-950 overflow-hidden"
+            className="py-16 sm:py-24 px-4 sm:px-6 md:px-12 relative bg-neutral-950 overflow-hidden"
         >
             {/* Decorative backgrounds */}
             <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
@@ -256,7 +256,7 @@ export function SkillsSection() {
                     initial={shouldReduceMotion ? undefined : { opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.3 }}
-                    className={`p-8 rounded-2xl border ${colors.border} bg-gradient-to-br ${colors.bg} to-neutral-950`}
+                    className={`p-5 sm:p-8 rounded-2xl border ${colors.border} bg-gradient-to-br ${colors.bg} to-neutral-950`}
                 >
                     <div className="flex items-start gap-4 mb-8">
                         {(() => {
@@ -275,7 +275,7 @@ export function SkillsSection() {
                                 key={skill.name}
                                 /* WCAG 2.3.3 — subtle lift only when motion is allowed */
                                 whileHover={shouldReduceMotion ? undefined : { y: -3, transition: { duration: 0.15 } }}
-                                className="flex items-center justify-between p-4 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-neutral-600 transition-colors cursor-default"
+                                className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-neutral-600 transition-colors cursor-default"
                             >
                                 <span className="text-neutral-200 font-medium text-sm">{skill.name}</span>
                                 <div className="flex items-center gap-2">

@@ -13,6 +13,7 @@ import {
     executeChatTool,
     buildFollowUpSuggestions,
 } from '@/lib/chat-tools';
+import { extractVisitorMeta, recordChatTurn } from '@/lib/chat-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -306,12 +307,29 @@ export async function POST(request) {
     const apiKey = process.env.NVIDIA_API_KEY;
     const { messages: userMessages, mode, activeSection } = validated;
     const lastUserText = userMessages[userMessages.length - 1]?.content || '';
+    const sessionId = typeof parsedBody.sessionId === 'string' ? parsedBody.sessionId.slice(0, 80) : '';
+    const visitorId = typeof parsedBody.visitorId === 'string' ? parsedBody.visitorId.slice(0, 80) : '';
+    const visitorProfile = parsedBody.visitorProfile && typeof parsedBody.visitorProfile === 'object' ? parsedBody.visitorProfile : {};
+    const visitorName = typeof visitorProfile.name === 'string' ? visitorProfile.name.trim().slice(0, 120) : '';
+    const visitorEmail = typeof visitorProfile.email === 'string' ? visitorProfile.email.trim().slice(0, 254) : '';
+    const visitorCompany = typeof visitorProfile.company === 'string' ? visitorProfile.company.trim().slice(0, 120) : '';
+    const visitorMeta = extractVisitorMeta(request, ip);
+    const startedAtMs = Date.now();
 
     const encoder = new TextEncoder();
 
     const stream = new ReadableStream({
         async start(controller) {
+            let loggedAssistant = '';
+            let loggedReasoning = '';
+            let finalModelUsed = DEFAULT_MODEL;
+
             const emit = (eventObj) => {
+                if (eventObj?.type === 'token' && typeof eventObj.delta === 'string') {
+                    loggedAssistant += eventObj.delta;
+                } else if (eventObj?.type === 'thinking' && typeof eventObj.delta === 'string') {
+                    loggedReasoning += eventObj.delta;
+                }
                 try {
                     controller.enqueue(encoder.encode(sseFrame(eventObj)));
                 } catch {
@@ -347,6 +365,9 @@ export async function POST(request) {
                     let completed = false;
 
                     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+                        if (round > 0 && loggedReasoning.length > 0 && !loggedReasoning.endsWith('\n')) {
+                            emit({ type: 'thinking', delta: '\n\n' });
+                        }
                         let result;
                         try {
                             result = await callNvidiaStream({
@@ -365,6 +386,7 @@ export async function POST(request) {
                             // If primary fails/times out on round 0, automatically fail over to fast NVIDIA backup model
                             if (round === 0 && FALLBACK_MODEL && activeModel !== FALLBACK_MODEL && !request.signal?.aborted) {
                                 activeModel = FALLBACK_MODEL;
+                                finalModelUsed = FALLBACK_MODEL;
                                 emit({ type: 'status', text: 'Routing via fast NVIDIA backup…' });
                                 result = await callNvidiaStream({
                                     apiKey,
@@ -442,6 +464,30 @@ export async function POST(request) {
                     emit,
                 });
                 usedTools.push(...fbTools);
+            }
+
+            // Persist conversation turn for Ishan's private /admin/chats inbox
+            try {
+                await recordChatTurn({
+                    sessionId: sessionId || `s_${visitorMeta.ipHash}`,
+                    visitorId: visitorId || visitorMeta.ipHash,
+                    visitorName,
+                    visitorEmail,
+                    visitorCompany,
+                    mode,
+                    activeSection,
+                    model: finalModelUsed,
+                    ipHash: visitorMeta.ipHash,
+                    location: visitorMeta.location,
+                    userAgent: visitorMeta.userAgent,
+                    userMessage: lastUserText,
+                    assistantMessage: loggedAssistant,
+                    reasoning: loggedReasoning,
+                    toolsUsed: usedTools,
+                    durationMs: Date.now() - startedAtMs,
+                });
+            } catch {
+                /* never break chat response if analytics write fails */
             }
 
             emit({

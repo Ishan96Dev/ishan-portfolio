@@ -5,9 +5,9 @@ import { Mail } from 'lucide-react';
 
 export function Footer() {
     return (
-        <footer className="relative border-t border-white/10 bg-black/40 backdrop-blur-xl mt-20">
-            <div className="container mx-auto px-6 py-12 md:px-12">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-12">
+        <footer className="relative border-t border-white/10 bg-black/40 backdrop-blur-xl mt-12 sm:mt-20">
+            <div className="container mx-auto px-4 sm:px-6 pt-12 pb-24 sm:py-12 md:px-12">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-12 mb-10 sm:mb-12">
                     <div className="space-y-4">
                         <p className="text-2xl font-bold tracking-tighter text-foreground" aria-label="Ishan Chakraborty">
                             IC.
@@ -41,8 +41,8 @@ export function Footer() {
                                     className="hover:text-primary transition-colors inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded"
                                 >
                                     {/* WCAG 1.1.1 — icon is decorative; link text provides context */}
-                                    <Mail size={14} aria-hidden="true" />
-                                    {resumeData.email}
+                                    <Mail size={14} className="flex-shrink-0" aria-hidden="true" />
+                                    <span className="break-all sm:break-normal">{resumeData.email}</span>
                                 </a>
                             </li>
                             <li>

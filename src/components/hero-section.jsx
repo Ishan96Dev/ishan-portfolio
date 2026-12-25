@@ -34,7 +34,7 @@ export function HeroSection() {
         <section
             id="hero"
             aria-labelledby="hero-name"
-            className="min-h-screen flex items-center justify-center px-6 md:px-12 pt-20 overflow-hidden relative"
+            className="min-h-screen flex items-center justify-center px-4 sm:px-6 md:px-12 pt-24 pb-14 lg:pt-20 lg:pb-0 overflow-hidden relative"
         >
             {/* Decorative background — hidden from AT */}
             <div className="absolute inset-0 bg-background" aria-hidden="true">
@@ -42,10 +42,10 @@ export function HeroSection() {
                 <div className="absolute left-0 right-0 top-0 -z-10 m-auto h-[310px] w-[310px] rounded-full bg-primary/20 opacity-20 blur-[100px]" />
             </div>
 
-            <div className="container mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div className="container mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
 
                 {/* Left Content */}
-                <div className="space-y-8 z-10 order-2 lg:order-1">
+                <div className="space-y-6 sm:space-y-8 z-10 order-2 lg:order-1 min-w-0">
 
                     {/* Availability indicator */}
                     <motion.div
@@ -157,7 +157,7 @@ export function HeroSection() {
                     transition={{ duration: 1, delay: shouldReduceMotion ? 0 : 0.2 }}
                     className="relative lg:h-[600px] flex justify-center lg:justify-end order-1 lg:order-2"
                 >
-                    <div className="relative w-full max-w-md aspect-[3/4] rounded-2xl overflow-hidden border border-white/10 group">
+                    <div className="relative w-full max-w-[260px] sm:max-w-sm lg:max-w-md aspect-[3/4] rounded-2xl overflow-hidden border border-white/10 group">
                         <div
                             className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent z-10 opacity-60"
                             aria-hidden="true"

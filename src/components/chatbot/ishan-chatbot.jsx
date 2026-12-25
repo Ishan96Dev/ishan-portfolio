@@ -38,14 +38,25 @@ import {
     Github,
     Linkedin,
     SlidersHorizontal,
+    Handshake,
+    HelpCircle,
+    Rocket,
+    AlertCircle,
+    UserCheck,
+    Building2,
+    RefreshCw,
 } from 'lucide-react';
 import profileImg from '@/assets/profile1.jpeg';
 import { resumeData } from '@/data/resume';
 import { ChatMarkdown } from './markdown-renderer';
 import { ChatWidgetRenderer } from './chat-widgets';
+import { CustomSelect } from '@/components/ui/custom-select';
+import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 
-const STORAGE_KEY = 'ishan_ai_messenger_threads_v1';
-const GREETING_DISMISSED_KEY = 'ishan_ai_greeting_dismissed_v1';
+const THREADS_STORAGE_ID = 'ishan_ai_messenger_threads_v1';
+const VISITOR_STORAGE_ID = 'ishan_ai_visitor_id_v1';
+const GREETING_STORAGE_ID = 'ishan_ai_greeting_dismissed_v1';
+const PROFILE_STORAGE_ID = 'ishan_ai_visitor_profile_v1';
 
 const SECTION_PROMPTS = {
     hero: {
@@ -136,9 +147,36 @@ const SLASH_COMMANDS = [
 ];
 
 const VISITOR_MODES = [
-    { id: 'overview', label: 'Overview', icon: Sparkles },
-    { id: 'recruiter', label: 'Recruiter', icon: Briefcase },
-    { id: 'engineer', label: 'Engineer', icon: Code2 },
+    { id: 'overview', label: 'Overview', icon: Sparkles, desc: 'Balanced executive portfolio guide' },
+    { id: 'recruiter', label: 'Recruiter', icon: Briefcase, desc: 'Hiring impact, MSE ownership & JD fit' },
+    { id: 'engineer', label: 'Engineer', icon: Code2, desc: 'Deep architectures, stacks & live repos' },
+];
+
+const INQUIRY_OPTIONS = [
+    {
+        value: 'Hiring / Recruiter',
+        label: 'Hiring / Recruiter',
+        description: 'Full-time roles, interviews & team fit',
+        icon: Briefcase,
+    },
+    {
+        value: 'Freelance / Consulting',
+        label: 'Freelance / Consulting',
+        description: 'FinTech, AI/RAG, or Full Stack builds',
+        icon: Rocket,
+    },
+    {
+        value: 'AI / FinTech Collaboration',
+        label: 'AI / FinTech Collaboration',
+        description: 'Open-source, MCP servers & partnerships',
+        icon: Handshake,
+    },
+    {
+        value: 'General Inquiry',
+        label: 'General Inquiry',
+        description: 'Questions, speaking, or just saying hi',
+        icon: HelpCircle,
+    },
 ];
 
 function createEmptyThread() {
@@ -164,21 +202,24 @@ function ThinkingAccordion({ thinking, isStreaming }) {
     if (!thinking) return null;
 
     return (
-        <div className="mb-2 rounded-lg border border-neutral-800/90 bg-neutral-950/70 overflow-hidden">
+        <div className="mb-2.5 rounded-xl border border-purple-500/20 bg-purple-500/[0.04] overflow-hidden">
             <button
                 type="button"
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-neutral-400 hover:text-neutral-200 transition-colors"
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-neutral-300 hover:text-white transition-colors"
             >
                 <span className="inline-flex items-center gap-1.5 font-medium">
                     <BrainCircuit size={12} className={`text-purple-400 ${isStreaming ? 'animate-pulse' : ''}`} />
                     {isStreaming ? 'Reasoning…' : 'View Reasoning'}
                 </span>
-                {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                <span className="inline-flex items-center gap-1 text-[10px] text-neutral-500">
+                    {open ? 'Hide' : 'Show'}
+                    {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                </span>
             </button>
             {open && (
-                <div className="px-2.5 pb-2.5 pt-1 border-t border-neutral-800/80 text-[11px] font-mono text-neutral-400 whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto">
+                <div className="px-2.5 pb-2.5 pt-1.5 border-t border-purple-500/15 text-[11px] font-mono text-neutral-400 whitespace-pre-wrap leading-relaxed max-h-44 overflow-y-auto">
                     {thinking}
                 </div>
             )}
@@ -195,6 +236,12 @@ export function IshanChatbot() {
     const [activeTab, setActiveTab] = useState('home'); // 'home' | 'chat' | 'contact'
     const [activeSection, setActiveSection] = useState('hero');
     const [showGreeting, setShowGreeting] = useState(false);
+    const [visitorId, setVisitorId] = useState('');
+    const [visitorProfile, setVisitorProfile] = useState({ name: '', email: '', company: '' });
+    const [profileDraft, setProfileDraft] = useState({ name: '', email: '', company: '' });
+    const [showIntroCard, setShowIntroCard] = useState(false);
+    const [introDismissed, setIntroDismissed] = useState(false);
+    const [profileSavedToast, setProfileSavedToast] = useState(false);
 
     // Chat state
     const [mode, setMode] = useState('overview');
@@ -207,26 +254,34 @@ export function IshanChatbot() {
     const [rateMeta, setRateMeta] = useState(null);
     const [errorBanner, setErrorBanner] = useState('');
     const [suggestions, setSuggestions] = useState([]);
+    const [aiPromptsByKey, setAiPromptsByKey] = useState({});
+    const [loadingAiPrompts, setLoadingAiPrompts] = useState(false);
+    const aiPromptAbortRef = useRef(null);
 
-    // Message interactions
+    // Message interactions & feedback recording
     const [copiedMsgId, setCopiedMsgId] = useState(null);
     const [speakingMsgId, setSpeakingMsgId] = useState(null);
-    const [feedbackMap, setFeedbackMap] = useState({});
+    const [feedbackMap, setFeedbackMap] = useState({}); // { [msgId]: { rating, saved, commentOpen, commentText, submitting } }
     const [exportedToast, setExportedToast] = useState(false);
 
     // Voice input (Web Speech API)
     const [voiceSupported, setVoiceSupported] = useState(false);
     const [isListening, setIsListening] = useState(false);
+    const [interimTranscript, setInterimTranscript] = useState('');
+    const [voiceMessage, setVoiceMessage] = useState('');
     const recognitionRef = useRef(null);
+    const baseInputBeforeVoiceRef = useRef('');
 
     // Contact tab state
     const [contactForm, setContactForm] = useState({
         name: '',
         email: '',
+        company: '',
         inquiryType: 'Hiring / Recruiter',
         message: '',
     });
-    const [contactStatus, setContactStatus] = useState('');
+    const [contactSending, setContactSending] = useState(false);
+    const [contactStatus, setContactStatus] = useState({ type: '', text: '' });
     const [copiedDirectEmail, setCopiedDirectEmail] = useState(false);
 
     // Refs
@@ -237,10 +292,40 @@ export function IshanChatbot() {
     const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
     const messages = useMemo(() => activeThread?.messages ?? [], [activeThread]);
 
-    // 1. Hydrate threads from localStorage
+    // 1. Hydrate threads, visitor ID & optional visitor profile from localStorage
     useEffect(() => {
         try {
-            const raw = window.localStorage.getItem(STORAGE_KEY);
+            let vid = window.localStorage.getItem(VISITOR_STORAGE_ID);
+            if (!vid) {
+                vid = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+                window.localStorage.setItem(VISITOR_STORAGE_ID, vid);
+            }
+            setVisitorId(vid);
+
+            const rawProfile = window.localStorage.getItem(PROFILE_STORAGE_ID);
+            if (rawProfile) {
+                const prof = JSON.parse(rawProfile);
+                if (prof && typeof prof === 'object') {
+                    const clean = {
+                        name: String(prof.name || ''),
+                        email: String(prof.email || ''),
+                        company: String(prof.company || ''),
+                    };
+                    setVisitorProfile(clean);
+                    setProfileDraft(clean);
+                    if (clean.name || clean.email || clean.company) {
+                        setContactForm((f) => ({
+                            ...f,
+                            name: f.name || clean.name,
+                            email: f.email || clean.email,
+                            company: f.company || clean.company,
+                        }));
+                    }
+                    if (prof.skipped) setIntroDismissed(true);
+                }
+            }
+
+            const raw = window.localStorage.getItem(THREADS_STORAGE_ID);
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed) && parsed.length > 0) {
@@ -261,8 +346,7 @@ export function IshanChatbot() {
     useEffect(() => {
         if (!activeThreadId || threads.length === 0) return;
         try {
-            // Keep latest 12 threads, bounded size
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(threads.slice(0, 12)));
+            window.localStorage.setItem(THREADS_STORAGE_ID, JSON.stringify(threads.slice(0, 12)));
         } catch {
             /* ignore quota errors */
         }
@@ -279,7 +363,7 @@ export function IshanChatbot() {
     // 3. Proactive dismissible greeting bubble after 2.5s
     useEffect(() => {
         try {
-            if (window.sessionStorage.getItem(GREETING_DISMISSED_KEY)) return;
+            if (window.sessionStorage.getItem(GREETING_STORAGE_ID)) return;
         } catch {
             /* ignore */
         }
@@ -289,38 +373,110 @@ export function IshanChatbot() {
         return () => clearTimeout(timer);
     }, []);
 
-    // 4. Section-aware detector across the portfolio (works reliably even for tall sections)
+    // 4. Instant zero-delay section-aware detector (scroll + hashchange + resize)
     useEffect(() => {
         const sectionIds = Object.keys(SECTION_PROMPTS);
         const detectActive = () => {
-            const pivot = window.innerHeight * 0.35;
-            let current = 'hero';
+            const docEl = document.documentElement;
+            const vh = window.innerHeight || 800;
+
+            // If user reached the bottom of the page, immediately highlight #contact
+            if (window.scrollY + vh >= docEl.scrollHeight - 100) {
+                setActiveSection((prev) => (prev === 'contact' ? prev : 'contact'));
+                return;
+            }
+
+            // Pick the section with the largest visible overlap in the upper-middle band
+            const bandTop = 64;
+            const bandBottom = vh * 0.68;
+            let bestId = 'hero';
+            let bestOverlap = -1;
+
             for (const id of sectionIds) {
                 const el = document.getElementById(id);
                 if (!el) continue;
                 const rect = el.getBoundingClientRect();
-                if (rect.top <= pivot && rect.bottom > 80) {
-                    current = id;
+                const overlap = Math.max(0, Math.min(rect.bottom, bandBottom) - Math.max(rect.top, bandTop));
+                if (overlap > bestOverlap) {
+                    bestOverlap = overlap;
+                    bestId = id;
                 }
             }
-            setActiveSection(current);
+
+            setActiveSection((prev) => (prev === bestId ? prev : bestId));
         };
 
         detectActive();
-        let rafId = null;
-        const onScroll = () => {
-            if (rafId) return;
-            rafId = window.requestAnimationFrame(() => {
-                rafId = null;
+        const onHash = () => {
+            const hashId = window.location.hash.replace(/^#/, '');
+            if (SECTION_PROMPTS[hashId]) {
+                setActiveSection(hashId);
+            } else {
                 detectActive();
-            });
+            }
         };
-        window.addEventListener('scroll', onScroll, { passive: true });
+
+        window.addEventListener('scroll', detectActive, { passive: true });
+        window.addEventListener('resize', detectActive, { passive: true });
+        window.addEventListener('hashchange', onHash);
         return () => {
-            window.removeEventListener('scroll', onScroll);
-            if (rafId) window.cancelAnimationFrame(rafId);
+            window.removeEventListener('scroll', detectActive);
+            window.removeEventListener('resize', detectActive);
+            window.removeEventListener('hashchange', onHash);
         };
     }, []);
+
+    // 4b. Auto-generate contextual AI quick prompts per section & mode (cached, zero flicker)
+    const fetchAiQuickPrompts = useCallback(
+        async (sectionId, activeMode, forceRefresh = false) => {
+            const key = `${sectionId}:${activeMode}`;
+            if (!forceRefresh && aiPromptsByKey[key]) return;
+
+            aiPromptAbortRef.current?.abort();
+            const ctrl = new AbortController();
+            aiPromptAbortRef.current = ctrl;
+            setLoadingAiPrompts(true);
+
+            try {
+                const res = await fetch('/api/chat/prompts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        section: sectionId,
+                        mode: activeMode,
+                        forceRefresh,
+                    }),
+                    signal: ctrl.signal,
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (Array.isArray(data.prompts) && data.prompts.length > 0) {
+                        setAiPromptsByKey((prev) => ({
+                            ...prev,
+                            [key]: { prompts: data.prompts, source: data.source || 'ai_live' },
+                        }));
+                    }
+                }
+            } catch {
+                /* keep instant curated fallback prompts */
+            } finally {
+                if (aiPromptAbortRef.current === ctrl) {
+                    setLoadingAiPrompts(false);
+                }
+            }
+        },
+        [aiPromptsByKey]
+    );
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const key = `${activeSection}:${mode}`;
+        if (aiPromptsByKey[key]) return;
+        const timer = setTimeout(() => {
+            fetchAiQuickPrompts(activeSection, mode, false);
+        }, 280);
+        return () => clearTimeout(timer);
+    }, [isOpen, activeSection, mode, aiPromptsByKey, fetchAiQuickPrompts]);
 
     // 5. Global keyboard shortcuts: Ctrl/Cmd+K to toggle, Esc to close
     useEffect(() => {
@@ -333,12 +489,16 @@ export function IshanChatbot() {
                     return next;
                 });
             } else if (e.key === 'Escape' && isOpen) {
-                setIsOpen(false);
+                if (showThreadsDrawer) {
+                    setShowThreadsDrawer(false);
+                } else {
+                    setIsOpen(false);
+                }
             }
         };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [isOpen]);
+    }, [isOpen, showThreadsDrawer]);
 
     // Auto-scroll chat to bottom
     useEffect(() => {
@@ -347,18 +507,93 @@ export function IshanChatbot() {
         }
     }, [messages.length, isStreaming, activeTab, isOpen, shouldReduceMotion]);
 
-    // Clean up TTS on unmount/close
+    // Clean up TTS & mic on close
     useEffect(() => {
-        if (!isOpen && typeof window !== 'undefined' && window.speechSynthesis) {
-            window.speechSynthesis.cancel();
-            setSpeakingMsgId(null);
+        if (!isOpen) {
+            if (typeof window !== 'undefined' && window.speechSynthesis) {
+                window.speechSynthesis.cancel();
+                setSpeakingMsgId(null);
+            }
+            if (recognitionRef.current) {
+                try {
+                    recognitionRef.current.stop();
+                } catch {
+                    /* ignore */
+                }
+                setIsListening(false);
+            }
         }
     }, [isOpen]);
 
     const dismissGreeting = () => {
         setShowGreeting(false);
         try {
-            window.sessionStorage.setItem(GREETING_DISMISSED_KEY, '1');
+            window.sessionStorage.setItem(GREETING_STORAGE_ID, '1');
+        } catch {
+            /* ignore */
+        }
+    };
+
+    const promptOptionalVisitorIntro = useCallback(() => {
+        const hasInfo = Boolean(visitorProfile.name || visitorProfile.email || visitorProfile.company);
+        if (!hasInfo && !introDismissed) {
+            setShowIntroCard(true);
+        }
+    }, [visitorProfile, introDismissed]);
+
+    const handleSaveVisitorProfile = async (e) => {
+        e.preventDefault();
+        const cleaned = {
+            name: profileDraft.name.trim().slice(0, 120),
+            email: profileDraft.email.trim().slice(0, 254),
+            company: profileDraft.company.trim().slice(0, 120),
+        };
+        setVisitorProfile(cleaned);
+        setShowIntroCard(false);
+        setIntroDismissed(true);
+        if (cleaned.name || cleaned.email || cleaned.company) {
+            setContactForm((f) => ({
+                ...f,
+                name: f.name || cleaned.name,
+                email: f.email || cleaned.email,
+                company: f.company || cleaned.company,
+            }));
+        }
+        try {
+            window.localStorage.setItem(PROFILE_STORAGE_ID, JSON.stringify({ ...cleaned, skipped: true }));
+        } catch {
+            /* ignore */
+        }
+
+        // Sync immediately to /api/chat/visitor so Ishan sees Name, Email & Company right away in /admin/chats
+        if (cleaned.name || cleaned.email || cleaned.company) {
+            try {
+                await fetch('/api/chat/visitor', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        sessionId: activeThreadId,
+                        visitorId,
+                        name: cleaned.name,
+                        email: cleaned.email,
+                        company: cleaned.company,
+                        activeSection,
+                    }),
+                });
+            } catch {
+                /* keep local copy; will also sync on next chat turn */
+            }
+        }
+
+        setProfileSavedToast(true);
+        setTimeout(() => setProfileSavedToast(false), 2400);
+    };
+
+    const handleSkipVisitorProfile = () => {
+        setShowIntroCard(false);
+        setIntroDismissed(true);
+        try {
+            window.localStorage.setItem(PROFILE_STORAGE_ID, JSON.stringify({ ...visitorProfile, skipped: true }));
         } catch {
             /* ignore */
         }
@@ -406,17 +641,80 @@ export function IshanChatbot() {
         }
     }, []);
 
+    // Record 👍/👎 feedback to backend /api/chat/feedback
+    const submitFeedback = async (msg, msgIdx, rating, customComment = '') => {
+        promptOptionalVisitorIntro();
+        const prevUserMsg = [...messages.slice(0, msgIdx)]
+            .reverse()
+            .find((m) => m.role === 'user');
+
+        setFeedbackMap((prev) => ({
+            ...prev,
+            [msg.id]: {
+                rating,
+                saved: false,
+                submitting: true,
+                commentOpen: rating === 'down' && !customComment,
+                commentText: customComment || prev[msg.id]?.commentText || '',
+            },
+        }));
+
+        try {
+            const res = await fetch('/api/chat/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sessionId: activeThreadId,
+                    messageId: msg.id,
+                    rating,
+                    comment: customComment,
+                    question: prevUserMsg?.content || '',
+                    answerSnippet: (msg.content || '').slice(0, 500),
+                    visitorProfile,
+                }),
+            });
+            setFeedbackMap((prev) => ({
+                ...prev,
+                [msg.id]: {
+                    ...prev[msg.id],
+                    rating,
+                    saved: res.ok,
+                    submitting: false,
+                    commentOpen: rating === 'down' && !customComment,
+                },
+            }));
+        } catch {
+            setFeedbackMap((prev) => ({
+                ...prev,
+                [msg.id]: { ...prev[msg.id], submitting: false },
+            }));
+        }
+    };
+
     // Core streaming send function
     const sendMessage = useCallback(
         async (overrideText, opts = {}) => {
             const text = String(overrideText ?? input).trim();
             if (!text || isStreaming) return;
 
+            if (isListening && recognitionRef.current) {
+                try {
+                    recognitionRef.current.stop();
+                } catch {
+                    /* ignore */
+                }
+                setIsListening(false);
+                setInterimTranscript('');
+            }
+
             setErrorBanner('');
+            setVoiceMessage('');
             setStatusNote('');
+            setShowThreadsDrawer(false);
             setActiveTab('chat');
             setIsOpen(true);
             setShowGreeting(false);
+            promptOptionalVisitorIntro();
             if (overrideText === undefined) setInput('');
 
             const userMsg = {
@@ -471,6 +769,9 @@ export function IshanChatbot() {
                         messages: payloadMessages,
                         mode,
                         activeSection,
+                        sessionId: activeThreadId,
+                        visitorId,
+                        visitorProfile,
                     }),
                     signal: controller.signal,
                 });
@@ -486,9 +787,7 @@ export function IshanChatbot() {
                     updateActiveThread((t) => ({
                         ...t,
                         messages: t.messages.map((m) =>
-                            m.id === assistantId
-                                ? { ...m, content: `⚠️ ${errMsg}` }
-                                : m
+                            m.id === assistantId ? { ...m, content: `⚠️ ${errMsg}` } : m
                         ),
                     }));
                     return;
@@ -591,7 +890,11 @@ export function IshanChatbot() {
                         ...t,
                         messages: t.messages.map((m) =>
                             m.id === assistantId && !m.content
-                                ? { ...m, content: 'Connection interrupted before the reply finished. Click **Regenerate** to retry.' }
+                                ? {
+                                      ...m,
+                                      content:
+                                          'Connection interrupted before the reply finished. Click **Regenerate** to retry.',
+                                  }
                                 : m
                         ),
                     }));
@@ -602,7 +905,20 @@ export function IshanChatbot() {
                 abortRef.current = null;
             }
         },
-        [input, isStreaming, messages, mode, activeSection, updateActiveThread, handleNavigateSection]
+        [
+            input,
+            isStreaming,
+            isListening,
+            messages,
+            mode,
+            activeSection,
+            activeThreadId,
+            visitorId,
+            visitorProfile,
+            promptOptionalVisitorIntro,
+            updateActiveThread,
+            handleNavigateSection,
+        ]
     );
 
     const handleStop = () => {
@@ -668,30 +984,112 @@ export function IshanChatbot() {
         setTimeout(() => setExportedToast(false), 2000);
     };
 
-    // Voice input toggle
-    const toggleVoice = () => {
-        if (!voiceSupported) return;
+    // Fixed Voice Input with explicit mic permission request, interim banner & clear errors
+    const toggleVoice = async () => {
+        setVoiceMessage('');
+
         if (isListening) {
-            recognitionRef.current?.stop();
+            try {
+                recognitionRef.current?.stop();
+            } catch {
+                /* ignore */
+            }
             setIsListening(false);
+            setInterimTranscript('');
             return;
         }
-        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        const rec = new SR();
-        rec.lang = 'en-US';
-        rec.interimResults = true;
-        rec.continuous = false;
-        rec.onresult = (event) => {
-            const transcript = Array.from(event.results)
-                .map((r) => r[0]?.transcript || '')
-                .join('');
-            setInput(transcript);
-        };
-        rec.onerror = () => setIsListening(false);
-        rec.onend = () => setIsListening(false);
-        recognitionRef.current = rec;
-        setIsListening(true);
-        rec.start();
+
+        const SR = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
+        if (!SR) {
+            setVoiceMessage('Voice dictation requires Google Chrome, Microsoft Edge, or Safari.');
+            return;
+        }
+
+        // Explicitly request microphone access first so permission prompts & errors surface cleanly
+        if (navigator.mediaDevices?.getUserMedia) {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                stream.getTracks().forEach((tr) => tr.stop());
+            } catch (err) {
+                const errName = err?.name || '';
+                if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+                    setVoiceMessage('Microphone permission denied. Allow mic access in your browser address bar and retry.');
+                } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+                    setVoiceMessage('No microphone detected on this device.');
+                } else {
+                    setVoiceMessage('Could not access microphone. Check browser audio permissions.');
+                }
+                return;
+            }
+        }
+
+        try {
+            const rec = new SR();
+            rec.lang = 'en-US';
+            rec.interimResults = true;
+            rec.continuous = false;
+            rec.maxAlternatives = 1;
+
+            baseInputBeforeVoiceRef.current = input.trim();
+            let finalSegment = '';
+
+            rec.onstart = () => {
+                setIsListening(true);
+                setInterimTranscript('');
+                setVoiceMessage('');
+            };
+
+            rec.onresult = (event) => {
+                let interim = '';
+                let finalText = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const phrase = event.results[i][0]?.transcript || '';
+                    if (event.results[i].isFinal) {
+                        finalText += phrase;
+                    } else {
+                        interim += phrase;
+                    }
+                }
+                if (finalText) {
+                    finalSegment = `${finalSegment} ${finalText}`.trim();
+                }
+                setInterimTranscript(interim.trim());
+                const combined = [baseInputBeforeVoiceRef.current, finalSegment, interim.trim()]
+                    .filter(Boolean)
+                    .join(' ');
+                setInput(combined);
+            };
+
+            rec.onerror = (event) => {
+                setIsListening(false);
+                setInterimTranscript('');
+                const code = event?.error || 'unknown';
+                if (code === 'not-allowed' || code === 'service-not-allowed') {
+                    setVoiceMessage('Speech recognition blocked. Allow microphone permission in browser settings.');
+                } else if (code === 'audio-capture') {
+                    setVoiceMessage('No working microphone found. Check your system audio input.');
+                } else if (code === 'no-speech') {
+                    setVoiceMessage('No speech heard — click the mic and speak clearly.');
+                } else if (code === 'network') {
+                    setVoiceMessage('Browser speech service unavailable (some browsers like Brave block Web Speech cloud servers).');
+                } else if (code !== 'aborted') {
+                    setVoiceMessage(`Voice input error (${code}). Please try again or type your question.`);
+                }
+            };
+
+            rec.onend = () => {
+                setIsListening(false);
+                setInterimTranscript('');
+                textareaRef.current?.focus();
+            };
+
+            recognitionRef.current = rec;
+            setIsListening(true);
+            rec.start();
+        } catch {
+            setIsListening(false);
+            setVoiceMessage('Unable to start voice recognition in this browser window.');
+        }
     };
 
     // Slash command filtering
@@ -716,34 +1114,70 @@ export function IshanChatbot() {
         }
     };
 
-    // Contact form client-side mailto + copy
+    // Contact form: persist to /api/contact + copy + open mailto
     const handleContactSubmit = async (e) => {
         e.preventDefault();
         const name = contactForm.name.trim();
         const email = contactForm.email.trim();
+        const company = contactForm.company.trim();
         const message = contactForm.message.trim();
         if (!name || !email || !message) {
-            setContactStatus('Please fill in your name, email, and message.');
+            setContactStatus({ type: 'error', text: 'Please fill in your name, email, and message.' });
             return;
         }
-        const fullText = `Inquiry Type: ${contactForm.inquiryType}\nName: ${name}\nEmail: ${email}\n\n${message}`;
+
+        setContactSending(true);
+        setContactStatus({ type: '', text: '' });
+
+        const fullText = `Inquiry Type: ${contactForm.inquiryType}\nName: ${name}\nEmail: ${email}${company ? `\nCompany: ${company}` : ''}\n\n${message}`;
+        let savedToInbox = false;
+        try {
+            const res = await fetch('/api/contact', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name,
+                    email,
+                    company,
+                    inquiryType: contactForm.inquiryType,
+                    message,
+                    source: 'chatbot_contact_tab',
+                }),
+            });
+            savedToInbox = res.ok;
+        } catch {
+            /* continue with clipboard + mailto fallback */
+        }
+
         try {
             await navigator.clipboard.writeText(fullText);
         } catch {
             /* ignore */
         }
+
         const subject = encodeURIComponent(`[${contactForm.inquiryType}] Portfolio Inquiry from ${name}`);
         const body = encodeURIComponent(fullText);
         window.location.href = `mailto:${resumeData.email}?subject=${subject}&body=${body}`;
-        setContactStatus('Opened your email app & copied your message to clipboard!');
-        setTimeout(() => setContactStatus(''), 5000);
+
+        setContactSending(false);
+        setContactStatus({
+            type: 'success',
+            text: savedToInbox
+                ? 'Saved to Ishan’s inbox, copied to clipboard & opened your email app!'
+                : 'Copied your message to clipboard & opened your email app!',
+        });
+        setContactForm((prev) => ({ ...prev, message: '' }));
+        setTimeout(() => setContactStatus({ type: '', text: '' }), 6000);
     };
 
     const sectionMeta = SECTION_PROMPTS[activeSection] || SECTION_PROMPTS.hero;
-    const activeQuickPrompts = suggestions.length > 0 ? suggestions : sectionMeta.prompts;
+    const promptCacheEntry = aiPromptsByKey[`${activeSection}:${mode}`];
+    const sectionDynamicPrompts = promptCacheEntry?.prompts || sectionMeta.prompts;
+    const isAiGeneratedPrompts = promptCacheEntry?.source === 'ai_live' || promptCacheEntry?.source === 'ai_cached';
+    const activeQuickPrompts = suggestions.length > 0 ? suggestions : sectionDynamicPrompts;
 
     return (
-        <div className="fixed bottom-5 right-5 z-[90] flex flex-col items-end gap-3 font-sans">
+        <div className="fixed bottom-3 right-2 sm:bottom-5 sm:right-5 z-[90] flex flex-col items-end gap-2.5 sm:gap-3 font-sans max-w-[calc(100vw-1rem)]">
             {/* ── Proactive Section-Aware Greeting Bubble ── */}
             <AnimatePresence>
                 {!isOpen && showGreeting && (
@@ -752,16 +1186,18 @@ export function IshanChatbot() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
                         transition={{ duration: 0.25 }}
-                        className="relative max-w-[290px] rounded-2xl rounded-br-sm border border-teal-500/30 bg-neutral-900/95 backdrop-blur-xl px-4 py-3 shadow-[0_12px_36px_rgba(0,0,0,0.55)]"
+                        className="hidden sm:block relative max-w-[290px] rounded-2xl rounded-br-sm border border-teal-500/30 bg-[#0d1016] px-4 py-3 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
                     >
-                        <button
-                            type="button"
-                            onClick={dismissGreeting}
-                            aria-label="Dismiss greeting"
-                            className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-neutral-800 border border-neutral-700 text-neutral-400 hover:text-white flex items-center justify-center"
-                        >
-                            <X size={11} />
-                        </button>
+                        <PreviewTooltip variant="detail" title="Dismiss greeting">
+                            <button
+                                type="button"
+                                onClick={dismissGreeting}
+                                aria-label="Dismiss greeting"
+                                className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-neutral-800 border border-neutral-700 text-neutral-400 hover:text-white flex items-center justify-center"
+                            >
+                                <X size={11} />
+                            </button>
+                        </PreviewTooltip>
                         <button
                             type="button"
                             onClick={() => {
@@ -792,34 +1228,62 @@ export function IshanChatbot() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.96 }}
                         transition={{ duration: 0.22, ease: 'easeOut' }}
-                        className={`flex flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950/95 backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.75)] transition-[width,height] duration-200 ${
+                        className={`flex flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-[#090b10] shadow-[0_24px_80px_rgba(0,0,0,0.85)] transition-[width,height] duration-200 ${
                             isExpanded
-                                ? 'w-[min(94vw,580px)] h-[min(84vh,740px)]'
-                                : 'w-[min(92vw,405px)] h-[min(78vh,620px)]'
+                                ? 'w-[calc(100vw-1rem)] sm:w-[min(94vw,580px)] h-[min(82dvh,740px)]'
+                                : 'w-[calc(100vw-1rem)] sm:w-[min(92vw,410px)] h-[min(78dvh,630px)]'
                         }`}
                     >
                         {/* ── Top Header ── */}
-                        <header className="flex items-center justify-between gap-3 px-4 py-3 bg-gradient-to-r from-teal-500/15 via-neutral-900/95 to-blue-500/15 border-b border-neutral-800/90 flex-shrink-0">
+                        <header className="flex items-center justify-between gap-3 px-4 py-3 bg-gradient-to-r from-teal-500/15 via-[#0e121a] to-blue-500/15 border-b border-neutral-800/90 flex-shrink-0">
                             <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="relative w-9 h-9 rounded-full overflow-hidden ring-2 ring-teal-400/50 flex-shrink-0">
-                                    <Image
-                                        src={profileImg}
-                                        alt="Ishan AI"
-                                        fill
-                                        className="object-cover object-top"
-                                        sizes="36px"
-                                    />
-                                    <span
-                                        className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-neutral-950"
-                                        aria-hidden="true"
-                                    />
-                                </div>
+                                <PreviewTooltip
+                                    variant="image"
+                                    image={profileImg}
+                                    imageAlt="Ishan Chakraborty"
+                                    title="Ishan Chakraborty"
+                                    badge="Sr. Exec @ MSE"
+                                    description="AI/ML, Frontend & Backend Engineer · FinTech & QA Specialist"
+                                    side="bottom"
+                                >
+                                    <div className="relative w-9 h-9 rounded-full overflow-hidden ring-2 ring-teal-400/50 flex-shrink-0 cursor-pointer">
+                                        <Image
+                                            src={profileImg}
+                                            alt="Ishan AI"
+                                            fill
+                                            className="object-cover object-top"
+                                            sizes="36px"
+                                        />
+                                        <span
+                                            className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-neutral-950"
+                                            aria-hidden="true"
+                                        />
+                                    </div>
+                                </PreviewTooltip>
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
                                         <h2 className="text-sm font-bold text-neutral-100 truncate">Ishan AI</h2>
-                                        <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300">
-                                            GLM-5.3
-                                        </span>
+                                        <PreviewTooltip
+                                            variant="data"
+                                            title="NVIDIA NIM Engine"
+                                            badge="Live"
+                                            description="Server-side streaming AI with multi-tool calling and strict portfolio guardrails."
+                                            side="bottom"
+                                            metrics={[
+                                                { label: 'Primary Model', value: 'z-ai/glm-5.3-flash', accent: 'text-teal-300' },
+                                                { label: 'Fast Failover', value: 'nemotron-3.5-30b', accent: 'text-blue-300' },
+                                                {
+                                                    label: 'Rate Quota',
+                                                    value: rateMeta
+                                                        ? `${rateMeta.remainingMinute}/12 min · ${rateMeta.remainingDay}/60 day`
+                                                        : '12/min · 60/day',
+                                                },
+                                            ]}
+                                        >
+                                            <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300 cursor-help">
+                                                GLM-5.3
+                                            </span>
+                                        </PreviewTooltip>
                                     </div>
                                     <p className="text-[11px] text-neutral-400 truncate">
                                         Portfolio Assistant · Viewing #{activeSection}
@@ -828,24 +1292,37 @@ export function IshanChatbot() {
                             </div>
 
                             <div className="flex items-center gap-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsExpanded((v) => !v)}
-                                    aria-label={isExpanded ? 'Compact panel size' : 'Expand panel size'}
+                                <PreviewTooltip
+                                    variant="detail"
+                                    side="bottom"
                                     title={isExpanded ? 'Compact view' : 'Expand view'}
-                                    className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-white/5 transition-colors"
+                                    description="Resize messenger panel width & height"
+                                    className="hidden sm:inline-flex"
                                 >
-                                    {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsOpen(false)}
-                                    aria-label="Close Ishan AI Messenger"
-                                    title="Close (Esc)"
-                                    className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-white/5 transition-colors"
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsExpanded((v) => !v)}
+                                        aria-label={isExpanded ? 'Compact panel size' : 'Expand panel size'}
+                                        className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-white/5 transition-colors"
+                                    >
+                                        {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                                    </button>
+                                </PreviewTooltip>
+                                <PreviewTooltip
+                                    variant="detail"
+                                    side="bottom"
+                                    title="Close Messenger"
+                                    shortcut="Esc"
                                 >
-                                    <X size={16} />
-                                </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsOpen(false)}
+                                        aria-label="Close Ishan AI Messenger"
+                                        className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-white/5 transition-colors"
+                                    >
+                                        <X size={16} />
+                                    </button>
+                                </PreviewTooltip>
                             </div>
                         </header>
 
@@ -853,8 +1330,8 @@ export function IshanChatbot() {
                         {/* TAB 1: HOME                                             */}
                         {/* ═══════════════════════════════════════════════════════ */}
                         {activeTab === 'home' && (
-                            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                                <div className="rounded-2xl p-4 bg-gradient-to-br from-teal-500/15 via-neutral-900 to-blue-600/15 border border-teal-500/25 space-y-2.5">
+                            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4">
+                                <div className="rounded-2xl p-4 bg-gradient-to-br from-teal-500/15 via-[#10141d] to-blue-600/15 border border-teal-500/25 space-y-2.5">
                                     <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
                                         <span className="w-2 h-2 rounded-full bg-emerald-400" />
                                         Online · Instant AI + Live Tools
@@ -875,7 +1352,6 @@ export function IshanChatbot() {
                                     </button>
                                 </div>
 
-                                {/* Resume recent thread if exists */}
                                 {messages.length > 0 && (
                                     <button
                                         type="button"
@@ -937,20 +1413,42 @@ export function IshanChatbot() {
                                     </a>
                                 </div>
 
-                                {/* Contextual suggestions for current section */}
                                 <div className="space-y-2">
-                                    <p className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
-                                        Suggested for #{activeSection}
-                                    </p>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider inline-flex items-center gap-1.5">
+                                            <span>Suggested for #{activeSection}</span>
+                                            {isAiGeneratedPrompts && (
+                                                <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300 normal-case">
+                                                    <Sparkles size={9} /> AI
+                                                </span>
+                                            )}
+                                        </p>
+                                        <PreviewTooltip
+                                            variant="detail"
+                                            title="Generate Fresh AI Prompts"
+                                            description="Use NVIDIA AI to craft new questions for this section"
+                                        >
+                                            <button
+                                                type="button"
+                                                disabled={loadingAiPrompts}
+                                                onClick={() => fetchAiQuickPrompts(activeSection, mode, true)}
+                                                aria-label="Refresh AI suggested prompts"
+                                                className="inline-flex items-center gap-1 text-[10.5px] text-teal-400 hover:text-teal-300 disabled:opacity-50 transition-colors"
+                                            >
+                                                <RefreshCw size={11} className={loadingAiPrompts ? 'animate-spin' : ''} />
+                                                <span>{loadingAiPrompts ? 'Generating…' : 'AI Refresh'}</span>
+                                            </button>
+                                        </PreviewTooltip>
+                                    </div>
                                     <div className="space-y-1.5">
-                                        {sectionMeta.prompts.map((p) => (
+                                        {sectionDynamicPrompts.map((p) => (
                                             <button
                                                 key={p}
                                                 type="button"
                                                 onClick={() => sendMessage(p)}
                                                 className="w-full text-left px-3 py-2 rounded-xl bg-white/[0.03] border border-neutral-800/90 hover:border-teal-500/40 hover:bg-teal-500/[0.06] text-xs text-neutral-300 hover:text-neutral-100 flex items-center justify-between gap-2 transition-colors"
                                             >
-                                                <span>{p}</span>
+                                                <span className="truncate">{p}</span>
                                                 <ChevronRight size={13} className="text-teal-400 flex-shrink-0" />
                                             </button>
                                         ))}
@@ -965,127 +1463,281 @@ export function IshanChatbot() {
                         {activeTab === 'chat' && (
                             <div className="flex-1 flex flex-col min-h-0 relative">
                                 {/* Mode & Thread Toolbar */}
-                                <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-neutral-800/80 bg-neutral-900/50 flex-shrink-0">
-                                    <div className="flex items-center gap-1" role="group" aria-label="Assistant mode">
+                                <div className="flex items-center justify-between gap-1 px-2 sm:px-3 py-2 border-b border-neutral-800/80 bg-[#0d1016] flex-shrink-0 z-30">
+                                    <div className="flex items-center gap-0.5 sm:gap-1 min-w-0" role="group" aria-label="Assistant mode">
                                         {VISITOR_MODES.map((m) => {
                                             const Icon = m.icon;
                                             const active = mode === m.id;
                                             return (
-                                                <button
+                                                <PreviewTooltip
                                                     key={m.id}
-                                                    type="button"
-                                                    onClick={() => setMode(m.id)}
-                                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                                                        active
-                                                            ? 'bg-teal-500/20 border border-teal-500/40 text-teal-300'
-                                                            : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
-                                                    }`}
+                                                    variant="detail"
+                                                    side="bottom"
+                                                    title={`${m.label} Mode`}
+                                                    description={m.desc}
                                                 >
-                                                    <Icon size={11} aria-hidden="true" />
-                                                    {m.label}
-                                                </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setMode(m.id)}
+                                                        className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-medium whitespace-nowrap transition-colors ${
+                                                            active
+                                                                ? 'bg-teal-500/20 border border-teal-500/40 text-teal-300'
+                                                                : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
+                                                        }`}
+                                                    >
+                                                        <Icon size={10} className="hidden sm:inline" aria-hidden="true" />
+                                                        {m.label}
+                                                    </button>
+                                                </PreviewTooltip>
                                             );
                                         })}
                                     </div>
 
-                                    <div className="flex items-center gap-1">
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowThreadsDrawer((v) => !v)}
-                                            aria-label="Conversation history"
-                                            title="Saved conversations"
-                                            className={`p-1.5 rounded-lg text-xs transition-colors ${
-                                                showThreadsDrawer
-                                                    ? 'bg-teal-500/20 text-teal-300'
-                                                    : 'text-neutral-400 hover:text-neutral-100 hover:bg-white/5'
-                                            }`}
+                                    <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0">
+                                        <PreviewTooltip
+                                            variant="detail"
+                                            side="bottom"
+                                            title={visitorProfile.name ? `Your Info: ${visitorProfile.name}` : 'Your Info (Optional)'}
+                                            description="Optionally share Name, Email & Company with Ishan"
                                         >
-                                            <History size={14} />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={handleNewThread}
-                                            aria-label="Start new chat"
-                                            title="New chat"
-                                            className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-white/5 transition-colors"
-                                        >
-                                            <Plus size={14} />
-                                        </button>
-                                        {messages.length > 0 && (
                                             <button
                                                 type="button"
-                                                onClick={handleExportTranscript}
-                                                aria-label="Export transcript as Markdown"
-                                                title={exportedToast ? 'Exported!' : 'Export transcript (.md)'}
+                                                onClick={() => {
+                                                    setProfileDraft(visitorProfile);
+                                                    setShowIntroCard((v) => !v);
+                                                }}
+                                                aria-label="Edit your optional contact details"
+                                                className={`p-1.5 rounded-lg text-xs transition-colors ${
+                                                    visitorProfile.name || visitorProfile.email || showIntroCard
+                                                        ? 'bg-teal-500/15 text-teal-300 border border-teal-500/35'
+                                                        : 'text-neutral-400 hover:text-neutral-100 hover:bg-white/5 border border-transparent'
+                                                }`}
+                                            >
+                                                <UserCheck size={14} />
+                                            </button>
+                                        </PreviewTooltip>
+                                        <PreviewTooltip
+                                            variant="detail"
+                                            side="bottom"
+                                            title="Saved Conversations"
+                                            description={`${threads.length} saved thread${threads.length === 1 ? '' : 's'}`}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowThreadsDrawer((v) => !v)}
+                                                aria-label="Conversation history"
+                                                aria-expanded={showThreadsDrawer}
+                                                className={`p-1.5 rounded-lg text-xs transition-colors ${
+                                                    showThreadsDrawer
+                                                        ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
+                                                        : 'text-neutral-400 hover:text-neutral-100 hover:bg-white/5 border border-transparent'
+                                                }`}
+                                            >
+                                                <History size={14} />
+                                            </button>
+                                        </PreviewTooltip>
+                                        <PreviewTooltip
+                                            variant="detail"
+                                            side="bottom"
+                                            title="New Chat"
+                                            description="Start a fresh conversation"
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={handleNewThread}
+                                                aria-label="Start new chat"
                                                 className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-white/5 transition-colors"
                                             >
-                                                {exportedToast ? (
-                                                    <Check size={14} className="text-emerald-400" />
-                                                ) : (
-                                                    <Download size={14} />
-                                                )}
+                                                <Plus size={14} />
                                             </button>
+                                        </PreviewTooltip>
+                                        {messages.length > 0 && (
+                                            <PreviewTooltip
+                                                variant="detail"
+                                                side="bottom"
+                                                title={exportedToast ? 'Transcript Exported!' : 'Export Transcript'}
+                                                description="Download this conversation as Markdown (.md)"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    onClick={handleExportTranscript}
+                                                    aria-label="Export transcript as Markdown"
+                                                    className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-white/5 transition-colors"
+                                                >
+                                                    {exportedToast ? (
+                                                        <Check size={14} className="text-emerald-400" />
+                                                    ) : (
+                                                        <Download size={14} />
+                                                    )}
+                                                </button>
+                                            </PreviewTooltip>
                                         )}
                                     </div>
                                 </div>
 
-                                {/* Saved Threads Drawer Overlay */}
+                                {/* Saved Threads Drawer Overlay — Solid opaque panel + backdrop scrim (ZERO overlap/bleed!) */}
                                 <AnimatePresence>
                                     {showThreadsDrawer && (
-                                        <motion.div
-                                            initial={{ opacity: 0, y: -8 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            exit={{ opacity: 0, y: -8 }}
-                                            className="absolute inset-x-0 top-[41px] z-20 max-h-60 overflow-y-auto bg-neutral-900/98 border-b border-neutral-800 p-3 shadow-xl space-y-1.5"
-                                        >
-                                            <div className="flex items-center justify-between mb-1">
-                                                <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
-                                                    Conversations ({threads.length})
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={handleNewThread}
-                                                    className="text-[11px] text-teal-400 hover:text-teal-300 font-medium inline-flex items-center gap-1"
-                                                >
-                                                    <Plus size={11} /> New Chat
-                                                </button>
-                                            </div>
-                                            {threads.map((t) => (
-                                                <div
-                                                    key={t.id}
-                                                    className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs border transition-colors ${
-                                                        t.id === activeThreadId
-                                                            ? 'bg-teal-500/15 border-teal-500/35 text-neutral-100'
-                                                            : 'bg-neutral-950/70 border-neutral-800 text-neutral-400 hover:text-neutral-200'
-                                                    }`}
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setActiveThreadId(t.id);
-                                                            setShowThreadsDrawer(false);
-                                                        }}
-                                                        className="text-left truncate flex-1"
-                                                    >
-                                                        {t.title} ({t.messages.length})
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDeleteThread(t.id)}
-                                                        aria-label={`Delete conversation ${t.title}`}
-                                                        className="p-1 text-neutral-500 hover:text-rose-400"
-                                                    >
-                                                        <Trash2 size={12} />
-                                                    </button>
+                                        <>
+                                            <motion.div
+                                                initial={{ opacity: 0 }}
+                                                animate={{ opacity: 1 }}
+                                                exit={{ opacity: 0 }}
+                                                onClick={() => setShowThreadsDrawer(false)}
+                                                aria-hidden="true"
+                                                className="absolute inset-x-0 top-[42px] bottom-0 z-20 bg-black/75 backdrop-blur-sm"
+                                            />
+                                            <motion.div
+                                                initial={{ opacity: 0, y: -8 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: -8 }}
+                                                transition={{ duration: 0.16 }}
+                                                className="absolute inset-x-2.5 top-[50px] z-30 max-h-[68%] overflow-y-auto rounded-2xl bg-[#0c0f16] border border-neutral-700/90 p-3.5 shadow-[0_22px_56px_rgba(0,0,0,0.9)] ring-1 ring-white/5 space-y-2"
+                                            >
+                                                <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
+                                                    <span className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider">
+                                                        Conversations ({threads.length})
+                                                    </span>
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleNewThread}
+                                                            className="text-[11px] px-2 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-300 hover:bg-teal-500/25 font-medium inline-flex items-center gap-1 transition-colors"
+                                                        >
+                                                            <Plus size={11} /> New Chat
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowThreadsDrawer(false)}
+                                                            aria-label="Close conversations list"
+                                                            className="p-1 rounded-md text-neutral-400 hover:text-white hover:bg-white/5"
+                                                        >
+                                                            <X size={13} />
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                            ))}
-                                        </motion.div>
+                                                <div className="space-y-1.5">
+                                                    {threads.map((t) => {
+                                                        const isCurr = t.id === activeThreadId;
+                                                        return (
+                                                            <div
+                                                                key={t.id}
+                                                                className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs border transition-colors ${
+                                                                    isCurr
+                                                                        ? 'bg-teal-500/15 border-teal-500/45 text-neutral-100'
+                                                                        : 'bg-[#121620] border-neutral-800 text-neutral-300 hover:border-neutral-700 hover:text-white'
+                                                                }`}
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setActiveThreadId(t.id);
+                                                                        setShowThreadsDrawer(false);
+                                                                    }}
+                                                                    className="text-left min-w-0 flex-1"
+                                                                >
+                                                                    <p className="font-medium truncate">{t.title}</p>
+                                                                    <p className="text-[10px] text-neutral-500 mt-0.5">
+                                                                        {t.messages.length} {t.messages.length === 1 ? 'message' : 'messages'}
+                                                                        {isCurr ? ' · Active' : ''}
+                                                                    </p>
+                                                                </button>
+                                                                <PreviewTooltip variant="detail" title="Delete thread">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleDeleteThread(t.id)}
+                                                                        aria-label={`Delete conversation ${t.title}`}
+                                                                        className="p-1.5 rounded-lg text-neutral-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                                                                    >
+                                                                        <Trash2 size={13} />
+                                                                    </button>
+                                                                </PreviewTooltip>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </motion.div>
+                                        </>
                                     )}
                                 </AnimatePresence>
 
+                                {/* Optional Visitor Info Card (Name, Email, Company — triggered on action or edit click) */}
+                                <AnimatePresence>
+                                    {showIntroCard && (
+                                        <motion.form
+                                            onSubmit={handleSaveVisitorProfile}
+                                            initial={{ opacity: 0, height: 0 }}
+                                            animate={{ opacity: 1, height: 'auto' }}
+                                            exit={{ opacity: 0, height: 0 }}
+                                            className="overflow-hidden border-b border-teal-500/25 bg-[#0d131d] px-3 py-2.5 flex-shrink-0"
+                                        >
+                                            <div className="flex items-center justify-between gap-2 mb-2">
+                                                <span className="text-[11px] font-semibold text-teal-300 inline-flex items-center gap-1.5">
+                                                    <UserCheck size={12} aria-hidden="true" />
+                                                    Quick Intro (Optional) — so Ishan knows who reached out
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleSkipVisitorProfile}
+                                                    aria-label="Skip optional intro"
+                                                    className="text-[10.5px] text-neutral-400 hover:text-white"
+                                                >
+                                                    Skip
+                                                </button>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                                <input
+                                                    type="text"
+                                                    maxLength={120}
+                                                    value={profileDraft.name}
+                                                    onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
+                                                    placeholder="Your Name (optional)"
+                                                    aria-label="Your Name (optional)"
+                                                    className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-[11.5px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
+                                                />
+                                                <input
+                                                    type="email"
+                                                    maxLength={254}
+                                                    value={profileDraft.email}
+                                                    onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
+                                                    placeholder="Your Email (optional)"
+                                                    aria-label="Your Email (optional)"
+                                                    className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-[11.5px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
+                                                />
+                                            </div>
+                                            <div className="flex items-center gap-1.5 mt-1.5">
+                                                <div className="relative flex-1">
+                                                    <Building2 size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" aria-hidden="true" />
+                                                    <input
+                                                        type="text"
+                                                        maxLength={120}
+                                                        value={profileDraft.company}
+                                                        onChange={(e) => setProfileDraft((p) => ({ ...p, company: e.target.value }))}
+                                                        placeholder="Company / Organization (optional)"
+                                                        aria-label="Company (optional)"
+                                                        className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-[11.5px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
+                                                    />
+                                                </div>
+                                                <button
+                                                    type="submit"
+                                                    className="px-3 py-1.5 rounded-lg bg-teal-500 text-neutral-950 font-bold text-[11px] hover:bg-teal-400 transition-colors flex-shrink-0"
+                                                >
+                                                    Save
+                                                </button>
+                                            </div>
+                                        </motion.form>
+                                    )}
+                                </AnimatePresence>
+
+                                {profileSavedToast && (
+                                    <div className="px-3 py-1 bg-emerald-500/15 border-b border-emerald-500/25 text-[10.5px] text-emerald-300 text-center flex-shrink-0">
+                                        Thanks{visitorProfile.name ? `, ${visitorProfile.name}` : ''}! Your details are linked to this session.
+                                    </div>
+                                )}
+
                                 {/* Messages Scroll Area */}
                                 <div
-                                    className="flex-1 overflow-y-auto p-3.5 space-y-4"
+                                    className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 space-y-4"
                                     aria-live="polite"
                                     aria-label="Chat messages"
                                 >
@@ -1096,16 +1748,35 @@ export function IshanChatbot() {
                                                     Ask Ishan AI anything about his career &amp; builds
                                                 </p>
                                                 <p className="text-[11.5px] text-neutral-400 leading-relaxed">
-                                                    Try typing <code className="px-1 py-0.5 rounded bg-white/10 text-teal-300 font-mono">/</code> for slash commands, paste a Job Description for an instant fit meter, or tap a starter prompt below.
+                                                    Try typing <code className="px-1 py-0.5 rounded bg-white/10 text-teal-300 font-mono">/</code> for slash commands, tap the mic to speak, paste a Job Description for an instant fit meter, or pick a prompt below.
                                                 </p>
                                             </div>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500 inline-flex items-center gap-1.5">
+                                                    Prompts for #{activeSection}
+                                                    {isAiGeneratedPrompts && (
+                                                        <span className="text-[9.5px] px-1.5 py-0.5 rounded-full bg-teal-500/15 text-teal-300 normal-case">
+                                                            AI
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    disabled={loadingAiPrompts}
+                                                    onClick={() => fetchAiQuickPrompts(activeSection, mode, true)}
+                                                    className="inline-flex items-center gap-1 text-[10.5px] text-teal-400 hover:text-teal-300 disabled:opacity-50"
+                                                >
+                                                    <RefreshCw size={10} className={loadingAiPrompts ? 'animate-spin' : ''} />
+                                                    Refresh
+                                                </button>
+                                            </div>
                                             <div className="flex flex-wrap gap-1.5">
-                                                {sectionMeta.prompts.map((p) => (
+                                                {sectionDynamicPrompts.map((p) => (
                                                     <button
                                                         key={p}
                                                         type="button"
                                                         onClick={() => sendMessage(p)}
-                                                        className="text-xs px-3 py-1.5 rounded-full bg-white/[0.04] border border-neutral-800 text-neutral-300 hover:border-teal-500/40 hover:text-teal-300 transition-colors"
+                                                        className="text-xs px-3 py-1.5 rounded-full bg-white/[0.04] border border-neutral-800 text-neutral-300 hover:border-teal-500/40 hover:text-teal-300 transition-colors text-left"
                                                     >
                                                         {p}
                                                     </button>
@@ -1115,9 +1786,9 @@ export function IshanChatbot() {
                                     ) : (
                                         messages.map((msg, idx) => {
                                             const isUser = msg.role === 'user';
-                                            const isLastAssistant =
-                                                !isUser && idx === messages.length - 1;
+                                            const isLastAssistant = !isUser && idx === messages.length - 1;
                                             const msgStreaming = isLastAssistant && isStreaming;
+                                            const fbState = feedbackMap[msg.id];
 
                                             return (
                                                 <div
@@ -1128,7 +1799,7 @@ export function IshanChatbot() {
                                                         className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 ${
                                                             isUser
                                                                 ? 'bg-gradient-to-br from-teal-500/25 to-blue-500/25 border border-teal-500/35 text-neutral-100 rounded-br-sm'
-                                                                : 'bg-neutral-900/85 border border-neutral-800 text-neutral-200 rounded-bl-sm w-full'
+                                                                : 'bg-[#10131b] border border-neutral-800 text-neutral-200 rounded-bl-sm w-full'
                                                         }`}
                                                     >
                                                         {isUser ? (
@@ -1137,7 +1808,15 @@ export function IshanChatbot() {
                                                             </p>
                                                         ) : (
                                                             <>
-                                                                {/* Live Tool Execution Pills */}
+                                                                {/* 1. Reasoning ALWAYS BEFORE actual response */}
+                                                                {msg.thinking && (
+                                                                    <ThinkingAccordion
+                                                                        thinking={msg.thinking}
+                                                                        isStreaming={msgStreaming && !msg.content}
+                                                                    />
+                                                                )}
+
+                                                                {/* 2. Live Tool Execution Pills */}
                                                                 {msg.tools && msg.tools.length > 0 && (
                                                                     <div className="flex flex-wrap gap-1.5 mb-2">
                                                                         {msg.tools.map((tl) => (
@@ -1155,7 +1834,7 @@ export function IshanChatbot() {
                                                                     </div>
                                                                 )}
 
-                                                                {/* Main Markdown Answer (Answer first!) */}
+                                                                {/* 3. Main Markdown Answer */}
                                                                 {msg.content ? (
                                                                     <ChatMarkdown content={msg.content} />
                                                                 ) : msgStreaming ? (
@@ -1165,11 +1844,11 @@ export function IshanChatbot() {
                                                                             <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce [animation-delay:120ms]" />
                                                                             <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce [animation-delay:240ms]" />
                                                                         </span>
-                                                                        <span>{statusNote || 'Thinking…'}</span>
+                                                                        <span>{statusNote || 'Preparing answer…'}</span>
                                                                     </div>
                                                                 ) : null}
 
-                                                                {/* Inline Rich Tool Widgets */}
+                                                                {/* 4. Inline Rich Tool Widgets */}
                                                                 {msg.widgets && msg.widgets.length > 0 && (
                                                                     <div className="mt-2 space-y-2">
                                                                         {msg.widgets.map((w, wi) => (
@@ -1183,92 +1862,151 @@ export function IshanChatbot() {
                                                                     </div>
                                                                 )}
 
-                                                                {/* Collapsed "View Reasoning" Accordion */}
-                                                                {msg.thinking && (
-                                                                    <div className="mt-2">
-                                                                        <ThinkingAccordion
-                                                                            thinking={msg.thinking}
-                                                                            isStreaming={msgStreaming}
-                                                                        />
-                                                                    </div>
-                                                                )}
-
-                                                                {/* Per-message Action Bar */}
+                                                                {/* 5. Per-message Action & Recorded Feedback Bar */}
                                                                 {!msgStreaming && msg.content && (
-                                                                    <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-neutral-800/80 text-neutral-500">
-                                                                        <div className="flex items-center gap-1">
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => handleCopyMessage(msg)}
-                                                                                aria-label="Copy response"
-                                                                                title="Copy"
-                                                                                className="p-1 rounded hover:bg-white/5 hover:text-neutral-200 transition-colors"
-                                                                            >
-                                                                                {copiedMsgId === msg.id ? (
-                                                                                    <Check size={12} className="text-emerald-400" />
-                                                                                ) : (
-                                                                                    <Copy size={12} />
-                                                                                )}
-                                                                            </button>
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() => handleReadAloud(msg)}
-                                                                                aria-label={speakingMsgId === msg.id ? 'Stop reading aloud' : 'Read response aloud'}
-                                                                                title={speakingMsgId === msg.id ? 'Stop audio' : 'Read aloud'}
-                                                                                className={`p-1 rounded hover:bg-white/5 transition-colors ${
-                                                                                    speakingMsgId === msg.id
-                                                                                        ? 'text-teal-400'
-                                                                                        : 'hover:text-neutral-200'
-                                                                                }`}
-                                                                            >
-                                                                                {speakingMsgId === msg.id ? (
-                                                                                    <VolumeX size={12} />
-                                                                                ) : (
-                                                                                    <Volume2 size={12} />
-                                                                                )}
-                                                                            </button>
-                                                                            {isLastAssistant && (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={handleRegenerate}
-                                                                                    aria-label="Regenerate response"
-                                                                                    title="Regenerate"
-                                                                                    className="p-1 rounded hover:bg-white/5 hover:text-neutral-200 transition-colors"
+                                                                    <div className="mt-2.5 pt-2 border-t border-neutral-800/80 space-y-2">
+                                                                        <div className="flex items-center justify-between gap-2 text-neutral-500">
+                                                                            <div className="flex items-center gap-1">
+                                                                                <PreviewTooltip
+                                                                                    variant="detail"
+                                                                                    title={copiedMsgId === msg.id ? 'Copied!' : 'Copy answer'}
                                                                                 >
-                                                                                    <RotateCcw size={12} />
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => handleCopyMessage(msg)}
+                                                                                        aria-label="Copy response"
+                                                                                        className="p-1 rounded hover:bg-white/5 hover:text-neutral-200 transition-colors"
+                                                                                    >
+                                                                                        {copiedMsgId === msg.id ? (
+                                                                                            <Check size={12} className="text-emerald-400" />
+                                                                                        ) : (
+                                                                                            <Copy size={12} />
+                                                                                        )}
+                                                                                    </button>
+                                                                                </PreviewTooltip>
+                                                                                <PreviewTooltip
+                                                                                    variant="detail"
+                                                                                    title={speakingMsgId === msg.id ? 'Stop Read Aloud' : 'Read Aloud (TTS)'}
+                                                                                >
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => handleReadAloud(msg)}
+                                                                                        aria-label={speakingMsgId === msg.id ? 'Stop reading aloud' : 'Read response aloud'}
+                                                                                        className={`p-1 rounded hover:bg-white/5 transition-colors ${
+                                                                                            speakingMsgId === msg.id
+                                                                                                ? 'text-teal-400'
+                                                                                                : 'hover:text-neutral-200'
+                                                                                        }`}
+                                                                                    >
+                                                                                        {speakingMsgId === msg.id ? (
+                                                                                            <VolumeX size={12} />
+                                                                                        ) : (
+                                                                                            <Volume2 size={12} />
+                                                                                        )}
+                                                                                    </button>
+                                                                                </PreviewTooltip>
+                                                                                {isLastAssistant && (
+                                                                                    <PreviewTooltip
+                                                                                        variant="detail"
+                                                                                        title="Regenerate reply"
+                                                                                    >
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={handleRegenerate}
+                                                                                            aria-label="Regenerate response"
+                                                                                            className="p-1 rounded hover:bg-white/5 hover:text-neutral-200 transition-colors"
+                                                                                        >
+                                                                                            <RotateCcw size={12} />
+                                                                                        </button>
+                                                                                    </PreviewTooltip>
+                                                                                )}
+                                                                            </div>
+
+                                                                            <div className="flex items-center gap-1.5">
+                                                                                {fbState?.saved && (
+                                                                                    <span className="text-[10px] text-emerald-400 font-medium">
+                                                                                        Saved ✓
+                                                                                    </span>
+                                                                                )}
+                                                                                <PreviewTooltip
+                                                                                    variant="detail"
+                                                                                    title="Helpful reply"
+                                                                                    description="Records positive feedback for Ishan"
+                                                                                >
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => submitFeedback(msg, idx, 'up')}
+                                                                                        aria-label="Mark response helpful"
+                                                                                        className={`p-1 rounded hover:bg-white/5 transition-colors ${
+                                                                                            fbState?.rating === 'up'
+                                                                                                ? 'text-emerald-400 bg-emerald-500/10'
+                                                                                                : 'hover:text-neutral-200'
+                                                                                        }`}
+                                                                                    >
+                                                                                        <ThumbsUp size={11} />
+                                                                                    </button>
+                                                                                </PreviewTooltip>
+                                                                                <PreviewTooltip
+                                                                                    variant="detail"
+                                                                                    title="Needs improvement"
+                                                                                    description="Records feedback & lets you add a quick note"
+                                                                                >
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => submitFeedback(msg, idx, 'down')}
+                                                                                        aria-label="Mark response unhelpful"
+                                                                                        className={`p-1 rounded hover:bg-white/5 transition-colors ${
+                                                                                            fbState?.rating === 'down'
+                                                                                                ? 'text-rose-400 bg-rose-500/10'
+                                                                                                : 'hover:text-neutral-200'
+                                                                                        }`}
+                                                                                    >
+                                                                                        <ThumbsDown size={11} />
+                                                                                    </button>
+                                                                                </PreviewTooltip>
+                                                                            </div>
+                                                                        </div>
+
+                                                                        {/* Optional inline comment box on thumbs down */}
+                                                                        {fbState?.commentOpen && (
+                                                                            <form
+                                                                                onSubmit={(e) => {
+                                                                                    e.preventDefault();
+                                                                                    submitFeedback(
+                                                                                        msg,
+                                                                                        idx,
+                                                                                        'down',
+                                                                                        fbState.commentText || 'Needs improvement'
+                                                                                    );
+                                                                                }}
+                                                                                className="flex items-center gap-1.5"
+                                                                            >
+                                                                                <input
+                                                                                    type="text"
+                                                                                    maxLength={300}
+                                                                                    value={fbState.commentText || ''}
+                                                                                    onChange={(e) =>
+                                                                                        setFeedbackMap((prev) => ({
+                                                                                            ...prev,
+                                                                                            [msg.id]: {
+                                                                                                ...prev[msg.id],
+                                                                                                commentText: e.target.value,
+                                                                                            },
+                                                                                        }))
+                                                                                    }
+                                                                                    placeholder="What could be better? (optional)"
+                                                                                    aria-label="Optional feedback comment"
+                                                                                    className="flex-1 px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-200 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
+                                                                                />
+                                                                                <button
+                                                                                    type="submit"
+                                                                                    disabled={fbState.submitting}
+                                                                                    className="px-2.5 py-1 rounded-lg bg-teal-500/20 border border-teal-500/40 text-[11px] font-medium text-teal-300 hover:bg-teal-500/30 transition-colors"
+                                                                                >
+                                                                                    Send
                                                                                 </button>
-                                                                            )}
-                                                                        </div>
-                                                                        <div className="flex items-center gap-1">
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    setFeedbackMap((f) => ({ ...f, [msg.id]: 'up' }))
-                                                                                }
-                                                                                aria-label="Helpful response"
-                                                                                className={`p-1 rounded hover:bg-white/5 transition-colors ${
-                                                                                    feedbackMap[msg.id] === 'up'
-                                                                                        ? 'text-emerald-400'
-                                                                                        : 'hover:text-neutral-200'
-                                                                                }`}
-                                                                            >
-                                                                                <ThumbsUp size={11} />
-                                                                            </button>
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    setFeedbackMap((f) => ({ ...f, [msg.id]: 'down' }))
-                                                                                }
-                                                                                aria-label="Unhelpful response"
-                                                                                className={`p-1 rounded hover:bg-white/5 transition-colors ${
-                                                                                    feedbackMap[msg.id] === 'down'
-                                                                                        ? 'text-rose-400'
-                                                                                        : 'hover:text-neutral-200'
-                                                                                }`}
-                                                                            >
-                                                                                <ThumbsDown size={11} />
-                                                                            </button>
-                                                                        </div>
+                                                                            </form>
+                                                                        )}
                                                                     </div>
                                                                 )}
                                                             </>
@@ -1303,12 +2041,12 @@ export function IshanChatbot() {
                                     <div ref={scrollEndRef} />
                                 </div>
 
-                                {/* Slash Command Autocomplete Popup */}
+                                {/* Slash Command Autocomplete Popup — Solid opaque panel */}
                                 {slashMatches.length > 0 && (
                                     <div
                                         role="listbox"
                                         aria-label="Slash commands"
-                                        className="mx-3 mb-1.5 max-h-44 overflow-y-auto rounded-xl border border-neutral-800 bg-neutral-900/98 p-1.5 shadow-xl space-y-0.5"
+                                        className="mx-3 mb-1.5 max-h-44 overflow-y-auto rounded-xl border border-neutral-700/90 bg-[#0c0f16] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.85)] space-y-0.5 z-30"
                                     >
                                         {slashMatches.map((item) => (
                                             <button
@@ -1328,9 +2066,50 @@ export function IshanChatbot() {
                                     </div>
                                 )}
 
+                                {/* Live Voice Listening Banner or Voice Error Pill */}
+                                {(isListening || voiceMessage) && (
+                                    <div className="mx-3 mb-1.5">
+                                        {isListening ? (
+                                            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
+                                                <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                                                    <span className="w-2 h-2 rounded-full bg-rose-400 animate-ping flex-shrink-0" />
+                                                    <span className="truncate">
+                                                        {interimTranscript ? `“${interimTranscript}”` : 'Listening… speak your question now'}
+                                                    </span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={toggleVoice}
+                                                    className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/30 hover:bg-rose-500/40 text-white flex-shrink-0"
+                                                >
+                                                    Stop
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <div
+                                                role="alert"
+                                                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200"
+                                            >
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <AlertCircle size={12} className="text-amber-400 flex-shrink-0" />
+                                                    {voiceMessage}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setVoiceMessage('')}
+                                                    aria-label="Dismiss voice alert"
+                                                    className="text-amber-300 hover:text-white"
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
                                 {/* Chat Composer */}
-                                <div className="p-3 border-t border-neutral-800/90 bg-neutral-900/60 flex-shrink-0">
-                                    <div className="flex items-end gap-2 rounded-xl border border-neutral-700/90 bg-neutral-950/90 px-2.5 py-2 focus-within:border-teal-500/60 transition-colors">
+                                <div className="p-3 border-t border-neutral-800/90 bg-[#0d1016] flex-shrink-0">
+                                    <div className="flex items-end gap-2 rounded-xl border border-neutral-700/90 bg-[#080a0f] px-2.5 py-2 focus-within:border-teal-500/60 transition-colors">
                                         <textarea
                                             ref={textareaRef}
                                             rows={1}
@@ -1351,41 +2130,59 @@ export function IshanChatbot() {
                                             aria-label="Message Ishan AI"
                                             className="flex-1 bg-transparent text-xs text-neutral-100 placeholder:text-neutral-500 resize-none focus:outline-none max-h-24 leading-relaxed py-1"
                                         />
-                                        {voiceSupported && (
+                                        <PreviewTooltip
+                                            variant="detail"
+                                            title={
+                                                !voiceSupported
+                                                    ? 'Voice Input (Chrome / Edge)'
+                                                    : isListening
+                                                      ? 'Stop Listening'
+                                                      : 'Voice Input'
+                                            }
+                                            description={
+                                                !voiceSupported
+                                                    ? 'Speech dictation needs Chrome, Edge, or Safari'
+                                                    : isListening
+                                                      ? 'Click to finish dictation'
+                                                      : 'Speak your question aloud'
+                                            }
+                                        >
                                             <button
                                                 type="button"
                                                 onClick={toggleVoice}
                                                 aria-label={isListening ? 'Stop voice input' : 'Voice input'}
-                                                title={isListening ? 'Listening… click to stop' : 'Speak your question'}
                                                 className={`p-1.5 rounded-lg transition-colors flex-shrink-0 ${
                                                     isListening
-                                                        ? 'bg-rose-500/20 text-rose-400 animate-pulse'
+                                                        ? 'bg-rose-500/20 border border-rose-500/40 text-rose-300 animate-pulse'
                                                         : 'text-neutral-400 hover:text-neutral-100 hover:bg-white/5'
                                                 }`}
                                             >
                                                 {isListening ? <MicOff size={15} /> : <Mic size={15} />}
                                             </button>
-                                        )}
+                                        </PreviewTooltip>
                                         {isStreaming ? (
-                                            <button
-                                                type="button"
-                                                onClick={handleStop}
-                                                aria-label="Stop generating"
-                                                title="Stop generating"
-                                                className="p-1.5 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 flex-shrink-0 transition-colors"
-                                            >
-                                                <Square size={14} />
-                                            </button>
+                                            <PreviewTooltip variant="detail" title="Stop Generating">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleStop}
+                                                    aria-label="Stop generating"
+                                                    className="p-1.5 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 flex-shrink-0 transition-colors"
+                                                >
+                                                    <Square size={14} />
+                                                </button>
+                                            </PreviewTooltip>
                                         ) : (
-                                            <button
-                                                type="button"
-                                                onClick={() => sendMessage()}
-                                                disabled={!input.trim()}
-                                                aria-label="Send message"
-                                                className="p-1.5 rounded-lg bg-teal-500 text-neutral-950 hover:bg-teal-400 disabled:opacity-35 disabled:cursor-not-allowed flex-shrink-0 transition-colors"
-                                            >
-                                                <Send size={14} />
-                                            </button>
+                                            <PreviewTooltip variant="detail" title="Send Message" shortcut="Enter">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => sendMessage()}
+                                                    disabled={!input.trim()}
+                                                    aria-label="Send message"
+                                                    className="p-1.5 rounded-lg bg-teal-500 text-neutral-950 hover:bg-teal-400 disabled:opacity-35 disabled:cursor-not-allowed flex-shrink-0 transition-colors"
+                                                >
+                                                    <Send size={14} />
+                                                </button>
+                                            </PreviewTooltip>
                                         )}
                                     </div>
                                     <div className="flex items-center justify-between mt-1.5 px-0.5 text-[10px] text-neutral-500">
@@ -1409,55 +2206,83 @@ export function IshanChatbot() {
                         {/* TAB 3: CONTACT                                          */}
                         {/* ═══════════════════════════════════════════════════════ */}
                         {activeTab === 'contact' && (
-                            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                                <div className="rounded-xl bg-neutral-900/80 border border-neutral-800 p-3.5 space-y-2.5">
+                            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4">
+                                <div className="rounded-xl bg-[#10131b] border border-neutral-800 p-3.5 space-y-2.5">
                                     <p className="text-xs font-bold text-neutral-100">Direct Channels</p>
                                     <div className="flex flex-wrap gap-1.5">
-                                        <button
-                                            type="button"
-                                            onClick={async () => {
-                                                try {
-                                                    await navigator.clipboard.writeText(resumeData.email);
-                                                    setCopiedDirectEmail(true);
-                                                    setTimeout(() => setCopiedDirectEmail(false), 1800);
-                                                } catch {
-                                                    /* ignore */
-                                                }
-                                            }}
-                                            className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-neutral-700 text-neutral-200 hover:border-teal-500/40"
+                                        <PreviewTooltip
+                                            variant="detail"
+                                            title={copiedDirectEmail ? 'Copied to Clipboard!' : 'Copy Email Address'}
+                                            description={resumeData.email}
                                         >
-                                            {copiedDirectEmail ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
-                                            {copiedDirectEmail ? 'Copied!' : resumeData.email}
-                                        </button>
-                                        <a
-                                            href="/Ishan_Chakraborty_Resume.pdf"
-                                            download="Ishan_Chakraborty_Resume.pdf"
-                                            className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-primary/20 border border-primary/40 text-blue-300 hover:bg-primary/30"
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    try {
+                                                        await navigator.clipboard.writeText(resumeData.email);
+                                                        setCopiedDirectEmail(true);
+                                                        setTimeout(() => setCopiedDirectEmail(false), 1800);
+                                                    } catch {
+                                                        /* ignore */
+                                                    }
+                                                }}
+                                                className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-neutral-700 text-neutral-200 hover:border-teal-500/40"
+                                            >
+                                                {copiedDirectEmail ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                                                {copiedDirectEmail ? 'Copied!' : resumeData.email}
+                                            </button>
+                                        </PreviewTooltip>
+                                        <PreviewTooltip
+                                            variant="detail"
+                                            title="Download Resume PDF"
+                                            description="Latest resume for Ishan Chakraborty"
                                         >
-                                            <Download size={11} /> Resume PDF
-                                        </a>
-                                        <a
-                                            href="https://www.linkedin.com/in/ishan-chakraborty-0085571a1"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-neutral-700 text-neutral-300 hover:text-white"
+                                            <a
+                                                href="/Ishan_Chakraborty_Resume.pdf"
+                                                download="Ishan_Chakraborty_Resume.pdf"
+                                                className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-primary/20 border border-primary/40 text-blue-300 hover:bg-primary/30"
+                                            >
+                                                <Download size={11} /> Resume PDF
+                                            </a>
+                                        </PreviewTooltip>
+                                        <PreviewTooltip
+                                            variant="link"
+                                            url="https://www.linkedin.com/in/ishan-chakraborty-0085571a1"
+                                            title="Ishan Chakraborty — LinkedIn"
+                                            badge="LinkedIn"
+                                            description="Connect directly on LinkedIn for roles & collaborations."
                                         >
-                                            <Linkedin size={11} /> LinkedIn <ExternalLink size={9} />
-                                        </a>
-                                        <a
-                                            href="https://github.com/Ishan96Dev"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-neutral-700 text-neutral-300 hover:text-white"
+                                            <a
+                                                href="https://www.linkedin.com/in/ishan-chakraborty-0085571a1"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-neutral-700 text-neutral-300 hover:text-white"
+                                            >
+                                                <Linkedin size={11} /> LinkedIn <ExternalLink size={9} />
+                                            </a>
+                                        </PreviewTooltip>
+                                        <PreviewTooltip
+                                            variant="link"
+                                            url="https://github.com/Ishan96Dev"
+                                            title="Ishan96Dev — GitHub"
+                                            badge="GitHub"
+                                            description="17 public repositories across AI/ML, Full Stack & Automation."
                                         >
-                                            <Github size={11} /> GitHub <ExternalLink size={9} />
-                                        </a>
+                                            <a
+                                                href="https://github.com/Ishan96Dev"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-neutral-700 text-neutral-300 hover:text-white"
+                                            >
+                                                <Github size={11} /> GitHub <ExternalLink size={9} />
+                                            </a>
+                                        </PreviewTooltip>
                                     </div>
                                 </div>
 
                                 <form onSubmit={handleContactSubmit} className="space-y-2.5">
                                     <p className="text-xs font-bold text-neutral-100">Send Ishan a Message</p>
-                                    <div className="grid grid-cols-2 gap-2">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <input
                                             type="text"
                                             required
@@ -1466,7 +2291,7 @@ export function IshanChatbot() {
                                             onChange={(e) => setContactForm((f) => ({ ...f, name: e.target.value }))}
                                             placeholder="Your Name"
                                             aria-label="Your Name"
-                                            className="w-full px-3 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500"
+                                            className="w-full px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                         />
                                         <input
                                             type="email"
@@ -1476,20 +2301,28 @@ export function IshanChatbot() {
                                             onChange={(e) => setContactForm((f) => ({ ...f, email: e.target.value }))}
                                             placeholder="Your Email"
                                             aria-label="Your Email"
-                                            className="w-full px-3 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500"
+                                            className="w-full px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                         />
                                     </div>
-                                    <select
+
+                                    <input
+                                        type="text"
+                                        maxLength={120}
+                                        value={contactForm.company}
+                                        onChange={(e) => setContactForm((f) => ({ ...f, company: e.target.value }))}
+                                        placeholder="Company / Organization (optional)"
+                                        aria-label="Company (optional)"
+                                        className="w-full px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
+                                    />
+
+                                    {/* Modern Custom Dropdown Select */}
+                                    <CustomSelect
+                                        ariaLabel="Inquiry Type"
                                         value={contactForm.inquiryType}
-                                        onChange={(e) => setContactForm((f) => ({ ...f, inquiryType: e.target.value }))}
-                                        aria-label="Inquiry Type"
-                                        className="w-full px-3 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-xs text-neutral-200 focus:outline-none focus:border-teal-500"
-                                    >
-                                        <option>Hiring / Recruiter</option>
-                                        <option>Freelance / Consulting</option>
-                                        <option>AI / FinTech Collaboration</option>
-                                        <option>General Inquiry</option>
-                                    </select>
+                                        onChange={(val) => setContactForm((f) => ({ ...f, inquiryType: val }))}
+                                        options={INQUIRY_OPTIONS}
+                                    />
+
                                     <textarea
                                         rows={4}
                                         required
@@ -1498,19 +2331,26 @@ export function IshanChatbot() {
                                         onChange={(e) => setContactForm((f) => ({ ...f, message: e.target.value }))}
                                         placeholder="Share role details, project scope, or a quick note…"
                                         aria-label="Message"
-                                        className="w-full px-3 py-2 rounded-lg bg-neutral-900 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 resize-none focus:outline-none focus:border-teal-500"
+                                        className="w-full px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 resize-none focus:outline-none focus:border-teal-500/60"
                                     />
-                                    {contactStatus && (
-                                        <p className="text-[11px] text-teal-300 bg-teal-500/10 border border-teal-500/25 rounded-lg px-2.5 py-1.5">
-                                            {contactStatus}
+                                    {contactStatus.text && (
+                                        <p
+                                            className={`text-[11px] rounded-xl px-3 py-2 border ${
+                                                contactStatus.type === 'error'
+                                                    ? 'text-rose-300 bg-rose-500/10 border-rose-500/25'
+                                                    : 'text-teal-300 bg-teal-500/10 border-teal-500/25'
+                                            }`}
+                                        >
+                                            {contactStatus.text}
                                         </p>
                                     )}
                                     <button
                                         type="submit"
-                                        className="w-full py-2.5 rounded-xl bg-teal-500 text-neutral-950 font-bold text-xs hover:bg-teal-400 transition-colors flex items-center justify-center gap-1.5"
+                                        disabled={contactSending}
+                                        className="w-full py-2.5 rounded-xl bg-teal-500 text-neutral-950 font-bold text-xs hover:bg-teal-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
                                     >
                                         <Mail size={13} />
-                                        Open Email &amp; Copy Message
+                                        {contactSending ? 'Saving & Opening Email…' : 'Send & Open Email'}
                                     </button>
                                 </form>
                             </div>
@@ -1519,7 +2359,7 @@ export function IshanChatbot() {
                         {/* ── Intercom 3-Tab Bottom Navigation Bar ── */}
                         <nav
                             aria-label="Messenger navigation"
-                            className="grid grid-cols-3 border-t border-neutral-800/90 bg-neutral-950 flex-shrink-0"
+                            className="grid grid-cols-3 border-t border-neutral-800/90 bg-[#090b10] flex-shrink-0"
                         >
                             {[
                                 { id: 'home', label: 'Home', icon: Home },
@@ -1535,9 +2375,7 @@ export function IshanChatbot() {
                                         onClick={() => setActiveTab(tab.id)}
                                         aria-current={active ? 'page' : undefined}
                                         className={`py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-medium transition-colors relative ${
-                                            active
-                                                ? 'text-teal-400'
-                                                : 'text-neutral-500 hover:text-neutral-200'
+                                            active ? 'text-teal-400' : 'text-neutral-500 hover:text-neutral-200'
                                         }`}
                                     >
                                         {active && (
@@ -1553,45 +2391,53 @@ export function IshanChatbot() {
                 )}
             </AnimatePresence>
 
-            {/* ── Floating Lower-Right Launcher Button (Ishan Avatar + Glowing Ring) ── */}
-            <motion.button
-                type="button"
-                onClick={() => {
-                    setIsOpen((v) => !v);
-                    setShowGreeting(false);
-                }}
-                whileHover={shouldReduceMotion ? undefined : { scale: 1.06 }}
-                whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-                aria-label={isOpen ? 'Close Ishan AI assistant' : 'Open Ishan AI assistant'}
-                aria-expanded={isOpen}
-                className="relative group w-14 h-14 rounded-full p-[2.5px] bg-gradient-to-tr from-teal-400 via-blue-500 to-purple-500 shadow-[0_8px_32px_rgba(20,184,166,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            {/* ── Floating Lower-Right Launcher Button ── */}
+            <PreviewTooltip
+                variant="detail"
+                title={isOpen ? 'Close Ishan AI' : 'Open Ishan AI'}
+                shortcut="Ctrl+K"
+                description={isOpen ? 'Minimize portfolio assistant' : 'Ask about MSE work, live projects, or paste a JD'}
+                disabled={showGreeting && !isOpen}
             >
-                <span
-                    className="absolute -inset-1 rounded-full bg-gradient-to-tr from-teal-400 to-blue-500 opacity-35 blur-md group-hover:opacity-60 transition-opacity"
-                    aria-hidden="true"
-                />
-                <div className="relative w-full h-full rounded-full overflow-hidden bg-neutral-950 flex items-center justify-center">
-                    {isOpen ? (
-                        <X size={22} className="text-neutral-100" />
-                    ) : (
-                        <Image
-                            src={profileImg}
-                            alt="Chat with Ishan AI"
-                            fill
-                            className="object-cover object-top"
-                            sizes="56px"
-                        />
-                    )}
-                </div>
-                {!isOpen && (
+                <motion.button
+                    type="button"
+                    onClick={() => {
+                        setIsOpen((v) => !v);
+                        setShowGreeting(false);
+                    }}
+                    whileHover={shouldReduceMotion ? undefined : { scale: 1.06 }}
+                    whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                    aria-label={isOpen ? 'Close Ishan AI assistant' : 'Open Ishan AI assistant'}
+                    aria-expanded={isOpen}
+                    className="relative group w-12 h-12 sm:w-14 sm:h-14 rounded-full p-[2.5px] bg-gradient-to-tr from-teal-400 via-blue-500 to-purple-500 shadow-[0_8px_32px_rgba(20,184,166,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                >
                     <span
-                        className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-400 ring-2 ring-neutral-950"
+                        className="absolute -inset-1 rounded-full bg-gradient-to-tr from-teal-400 to-blue-500 opacity-35 blur-md group-hover:opacity-60 transition-opacity"
                         aria-hidden="true"
-                    >
-                        <span className="motion-safe:animate-ping absolute inset-0 rounded-full bg-emerald-400 opacity-75" />
-                    </span>
-                )}
-            </motion.button>
+                    />
+                    <div className="relative w-full h-full rounded-full overflow-hidden bg-neutral-950 flex items-center justify-center">
+                        {isOpen ? (
+                            <X size={22} className="text-neutral-100" />
+                        ) : (
+                            <Image
+                                src={profileImg}
+                                alt="Chat with Ishan AI"
+                                fill
+                                className="object-cover object-top"
+                                sizes="56px"
+                            />
+                        )}
+                    </div>
+                    {!isOpen && (
+                        <span
+                            className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-emerald-400 ring-2 ring-neutral-950"
+                            aria-hidden="true"
+                        >
+                            <span className="motion-safe:animate-ping absolute inset-0 rounded-full bg-emerald-400 opacity-75" />
+                        </span>
+                    )}
+                </motion.button>
+            </PreviewTooltip>
         </div>
     );
 }

@@ -37,7 +37,7 @@ export function AboutSection() {
         <section
             id="about"
             aria-labelledby="about-heading"
-            className="py-24 px-6 md:px-12 relative bg-background/50 overflow-hidden"
+            className="py-16 sm:py-24 px-4 sm:px-6 md:px-12 relative bg-background/50 overflow-hidden"
         >
             {/* Decorative backgrounds — hidden from AT */}
             <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
@@ -82,7 +82,7 @@ export function AboutSection() {
                                 whileHover={shouldReduceMotion ? undefined : { y: -6, scale: 1.04, transition: { duration: 0.2 } }}
                                 viewport={{ once: true }}
                                 transition={{ duration: 0.5, delay: shouldReduceMotion ? 0 : i * 0.1 }}
-                                className={`relative p-6 rounded-2xl bg-gradient-to-br ${stat.color} border ${stat.border} text-center group cursor-default`}
+                                className={`relative p-4 sm:p-6 rounded-2xl bg-gradient-to-br ${stat.color} border ${stat.border} text-center group cursor-default`}
                             >
                                 <Icon
                                     size={24}
@@ -103,7 +103,7 @@ export function AboutSection() {
                     whileInView={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6, delay: 0.1 }}
-                    className="p-8 rounded-2xl bg-neutral-900/50 border border-neutral-800 mb-12"
+                    className="p-5 sm:p-8 rounded-2xl bg-neutral-900/50 border border-neutral-800 mb-12"
                 >
                     <h3 className="text-xl font-semibold text-neutral-200 mb-4">Professional Summary</h3>
                     <p className="text-neutral-400 leading-relaxed text-sm md:text-base">

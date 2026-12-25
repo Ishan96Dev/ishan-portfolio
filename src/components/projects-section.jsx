@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Github, ExternalLink, Download } from 'lucide-react';
 import { resumeData } from '@/data/resume';
+import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 
 // Fallback live demo URLs when project.appLink is not set directly
 const LIVE_DEMOS = {
@@ -46,32 +47,44 @@ function ProjectCard({ project }) {
             className="h-full flex flex-col rounded-2xl bg-neutral-900/70 border border-neutral-800 hover:border-teal-500/40 hover:shadow-[0_8px_32px_rgba(20,184,166,0.08)] transition-all duration-300 overflow-hidden group"
             aria-label={project.title}
         >
-            {/* Fixed-height thumbnail — identical across all cards */}
-            <div className="relative h-48 flex-shrink-0 overflow-hidden">
-                {project.image ? (
-                    <Image
-                        src={project.image}
-                        alt={`${project.title} preview`}
-                        fill
-                        loading="lazy"
-                        quality={75}
-                        className="object-cover transition-transform duration-500 group-hover:scale-105"
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            {/* Fixed-height thumbnail — identical across all cards with Image Preview Tooltip */}
+            <PreviewTooltip
+                variant="image"
+                image={project.image}
+                imageAlt={`${project.title} live preview`}
+                title={project.title}
+                badge={liveUrl ? 'Live App' : project.downloadLink ? 'Desktop .exe' : 'GitHub'}
+                description={project.description}
+                tags={project.tech}
+                disabled={!project.image}
+                className="block w-full"
+            >
+                <div className="relative h-48 flex-shrink-0 overflow-hidden">
+                    {project.image ? (
+                        <Image
+                            src={project.image}
+                            alt={`${project.title} preview`}
+                            fill
+                            loading="lazy"
+                            quality={75}
+                            className="object-cover transition-transform duration-500 group-hover:scale-105"
+                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        />
+                    ) : (
+                        <div className="w-full h-full bg-neutral-800 flex items-center justify-center">
+                            <span className="text-neutral-600 text-sm">No preview</span>
+                        </div>
+                    )}
+                    {/* Bottom fade gradient — decorative */}
+                    <div
+                        className="absolute inset-0 bg-gradient-to-t from-neutral-900/80 via-transparent to-transparent"
+                        aria-hidden="true"
                     />
-                ) : (
-                    <div className="w-full h-full bg-neutral-800 flex items-center justify-center">
-                        <span className="text-neutral-600 text-sm">No preview</span>
-                    </div>
-                )}
-                {/* Bottom fade gradient — decorative */}
-                <div
-                    className="absolute inset-0 bg-gradient-to-t from-neutral-900/80 via-transparent to-transparent"
-                    aria-hidden="true"
-                />
-            </div>
+                </div>
+            </PreviewTooltip>
 
             {/* Content — flex-1 makes this area stretch to fill remaining height */}
-            <div className="flex flex-col flex-1 p-6">
+            <div className="flex flex-col flex-1 p-4 sm:p-6">
                 <h3 className="font-bold text-neutral-100 text-base leading-tight mb-2">
                     {project.title}
                 </h3>
@@ -99,40 +112,62 @@ function ProjectCard({ project }) {
                 {/* Action buttons — always at the bottom of the card */}
                 <div className="flex items-center gap-3 mt-auto flex-wrap">
                     {project.link && (
-                        <a
-                            href={project.link}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`View ${project.title} on GitHub (opens in new tab)`}
-                            className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-full border border-neutral-700 text-neutral-300 hover:border-teal-500/50 hover:text-teal-400 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+                        <PreviewTooltip
+                            variant="link"
+                            url={project.link}
+                            title={`${project.title.split('–')[0].trim()} — GitHub`}
+                            badge="Source Code"
+                            description={`Open source repository built with ${project.tech.slice(0, 4).join(', ')}.`}
                         >
-                            <Github size={14} aria-hidden="true" />
-                            GitHub
-                        </a>
+                            <a
+                                href={project.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`View ${project.title} on GitHub (opens in new tab)`}
+                                className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-full border border-neutral-700 text-neutral-300 hover:border-teal-500/50 hover:text-teal-400 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+                            >
+                                <Github size={14} aria-hidden="true" />
+                                GitHub
+                            </a>
+                        </PreviewTooltip>
                     )}
                     {liveUrl && (
-                        <a
-                            href={liveUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Open live app for ${project.title} (opens in new tab)`}
-                            className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-full bg-teal-500/20 border border-teal-500/40 text-teal-400 hover:bg-teal-500/30 hover:border-teal-500/60 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+                        <PreviewTooltip
+                            variant="link"
+                            url={liveUrl}
+                            title={project.title}
+                            badge="Live Deployment"
+                            description={project.description}
                         >
-                            <ExternalLink size={14} aria-hidden="true" />
-                            Live App
-                        </a>
+                            <a
+                                href={liveUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Open live app for ${project.title} (opens in new tab)`}
+                                className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-full bg-teal-500/20 border border-teal-500/40 text-teal-400 hover:bg-teal-500/30 hover:border-teal-500/60 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+                            >
+                                <ExternalLink size={14} aria-hidden="true" />
+                                Live App
+                            </a>
+                        </PreviewTooltip>
                     )}
                     {project.downloadLink && (
-                        <a
-                            href={project.downloadLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Download Windows executable (.exe) for ${project.title} from GitHub Releases`}
-                            className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-full bg-blue-500/20 border border-blue-500/40 text-blue-400 hover:bg-blue-500/30 hover:border-blue-500/60 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+                        <PreviewTooltip
+                            variant="detail"
+                            title="Direct .exe Release"
+                            description="Downloads the latest compiled Windows 10/11 desktop app from GitHub Releases."
                         >
-                            <Download size={14} aria-hidden="true" />
-                            {project.downloadLabel ?? 'Download .exe'}
-                        </a>
+                            <a
+                                href={project.downloadLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Download Windows executable (.exe) for ${project.title} from GitHub Releases`}
+                                className="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-full bg-blue-500/20 border border-blue-500/40 text-blue-400 hover:bg-blue-500/30 hover:border-blue-500/60 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+                            >
+                                <Download size={14} aria-hidden="true" />
+                                {project.downloadLabel ?? 'Download .exe'}
+                            </a>
+                        </PreviewTooltip>
                     )}
                 </div>
             </div>
@@ -171,7 +206,7 @@ export function ProjectsSection() {
         <section
             id="projects"
             aria-labelledby="projects-heading"
-            className="py-24 px-4 relative bg-background"
+            className="py-16 sm:py-24 px-4 sm:px-6 relative bg-background overflow-hidden"
         >
             {/* Decorative grid — hidden from AT */}
             <div

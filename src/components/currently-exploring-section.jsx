@@ -257,7 +257,7 @@ export function CurrentlyExploringSection() {
         <section
             id="exploring"
             aria-labelledby="exploring-heading"
-            className="py-24 px-6 md:px-12 relative bg-neutral-950 overflow-hidden"
+            className="py-16 sm:py-24 px-4 sm:px-6 md:px-12 relative bg-neutral-950 overflow-hidden"
         >
             {/* Decorative background — hidden from AT */}
             <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
