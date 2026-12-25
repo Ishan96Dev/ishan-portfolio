@@ -6,6 +6,7 @@ import {
     Server, Globe, Brain, Database,
     TestTube2, Container, GitBranch, Archive, Wrench,
 } from 'lucide-react';
+import { useSitePreferences } from '@/context/site-preferences-context';
 
 // ─── Skill categories ──────────────────────────────────────────────────────────
 const SKILL_CATEGORIES = [
@@ -178,6 +179,7 @@ function SkillLevelDots({ level, colorText }) {
 
 export function SkillsSection() {
     const shouldReduceMotion = useReducedMotion();
+    const { t } = useSitePreferences();
     const [activeId, setActiveId] = useState('backend');
 
     const active = SKILL_CATEGORIES.find((c) => c.id === activeId) ?? SKILL_CATEGORIES[0];
@@ -209,7 +211,7 @@ export function SkillsSection() {
                         id="skills-heading"
                         className="text-3xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-b from-neutral-200 to-neutral-400"
                     >
-                        Technical Skills
+                        {t('skillsHeading')}
                     </h2>
                     <p className="text-neutral-400 mt-4 max-w-xl mx-auto text-sm">
                         Organised by domain. Select a category to explore the technologies.

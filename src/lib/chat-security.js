@@ -12,6 +12,11 @@ import {
     PORTFOLIO_CERTIFICATIONS,
     PORTFOLIO_SECTIONS,
 } from './portfolio-knowledge';
+import {
+    normalizeLanguageCode,
+    getLanguageMeta,
+    detectLanguageFromText,
+} from './languages';
 
 // ─── Sliding-window in-memory per-IP rate limiter (bounded LRU) ──────────────
 const MINUTE_WINDOW_MS = 60 * 1000;
@@ -154,17 +159,45 @@ export function validateChatPayload(body) {
         typeof body.activeSection === 'string' && PORTFOLIO_SECTIONS[body.activeSection]
             ? body.activeSection
             : 'hero';
+    const language = normalizeLanguageCode(body.language || 'en');
+    const lastUserText = cleaned[cleaned.length - 1]?.content || '';
+    const detectedInputLanguage = detectLanguageFromText(lastUserText, language);
 
     return {
         ok: true,
         messages: cleaned,
         mode,
         activeSection,
+        language,
+        detectedInputLanguage,
     };
 }
 
 // ─── Grounded Portfolio-Only System Prompt ───────────────────────────────────
-export function buildSystemPrompt({ mode = 'overview', activeSection = 'hero' }) {
+export function buildSystemPrompt({
+    mode = 'overview',
+    activeSection = 'hero',
+    language = 'en',
+    detectedInputLanguage = null,
+}) {
+    const requestedLang = normalizeLanguageCode(language);
+    const effectiveLang =
+        detectedInputLanguage && detectedInputLanguage !== 'en'
+            ? normalizeLanguageCode(detectedInputLanguage)
+            : requestedLang;
+    const langMeta = getLanguageMeta(effectiveLang);
+
+    const languageDirective =
+        effectiveLang === 'en'
+            ? `## Language & Script Finetuning
+- Active UI language: **English**.
+- Respond in crisp, natural **English** by default.
+- If the visitor writes directly in another language (e.g., Hindi, Marathi, Gujarati, Bengali, Kannada, Tamil, Telugu, Punjabi, Malayalam, Oriya, Assamese, or Urdu), automatically reply fluently in that language's native script.`
+            : `## Language & Script Finetuning (MANDATORY)
+- Target response language: **${langMeta.name} (${langMeta.nativeLabel})** using authentic **${langMeta.script}** script.
+- You MUST write your entire explanation, headings, bullet points, and polite follow-up in fluent, natural, respectful **${langMeta.name} (${langMeta.nativeLabel})** in **${langMeta.script}** script. Do NOT answer in English prose.
+- Keep exact technical terms, proper nouns, product/company names, URLs, emails, and code snippets intact (e.g., \`Ishan Chakraborty\`, \`Metropolitan Stock Exchange of India (MSE)\`, \`MDash\`, \`Next.js\`, \`Python\`, \`FastAPI\`, \`Node.js\`, \`MS SQL Server\`, \`VAPT\`, \`RAG\`, \`MCP\`, \`Creator Nexus Studio\`, \`RelayNest\`, \`YesBill\`).
+- Ensure idiomatic grammar and natural phrasing native to **${langMeta.name}** (never raw word-for-word literal translation, and never Romanized transliteration unless the visitor explicitly asked for it).`;
     const modeGuidance = {
         overview:
             'Tone: Warm, concise, executive-friendly portfolio guide. Highlight business impact, live apps, and clear takeaways.',
@@ -201,6 +234,8 @@ export function buildSystemPrompt({ mode = 'overview', activeSection = 'hero' })
 - Resume: ${PORTFOLIO_PROFILE.resumeUrl}
 - Visitor's current section on screen: **${sectionInfo.label}** (${sectionInfo.summary})
 - ${modeGuidance}
+
+${languageDirective}
 
 ## Strict Guardrails (Portfolio & Career Scope ONLY)
 1. **Strict Scope**: ONLY answer questions about Ishan Chakraborty — his work experience (MSE, Katonic.ai, Sectona), projects, live apps, technical skills, architecture, GitHub activity, resume, education, certifications, job/JD fit, availability, and hiring/collaboration contact.

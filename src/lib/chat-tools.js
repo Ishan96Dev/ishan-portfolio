@@ -12,6 +12,8 @@ import {
     PORTFOLIO_SECTIONS,
     TOUR_ORDER,
 } from './portfolio-knowledge';
+import { TRANSLATIONS } from '@/data/translations';
+import { normalizeLanguageCode } from './languages';
 
 export const CHAT_TOOLS = [
     {
@@ -543,7 +545,11 @@ export async function executeChatTool(name, rawArgs = {}) {
     }
 }
 
-export function buildFollowUpSuggestions({ usedTools = [], activeSection = 'hero', mode = 'overview' }) {
+export function buildFollowUpSuggestions({ usedTools = [], activeSection = 'hero', mode = 'overview', language = 'en' }) {
+    const langCode = normalizeLanguageCode(language);
+    if (langCode !== 'en' && TRANSLATIONS[langCode]?.chatPrompts?.length) {
+        return TRANSLATIONS[langCode].chatPrompts;
+    }
     if (usedTools.includes('match_job_description')) {
         return [
             'Show matching live AI projects',

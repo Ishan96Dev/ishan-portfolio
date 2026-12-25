@@ -111,7 +111,7 @@ export async function DELETE(request) {
 
     const type = searchParams.get('type');
     const id = searchParams.get('id');
-    if (!type || !id || !['visit', 'conversation', 'visitor', 'feedback', 'enquiry'].includes(type)) {
+    if (!type || !id || !['visit', 'conversation', 'visitor', 'feedback', 'enquiry', 'ai_usage'].includes(type)) {
         return NextResponse.json({ error: 'Invalid type or id.' }, { status: 400 });
     }
 

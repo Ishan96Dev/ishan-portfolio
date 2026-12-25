@@ -52,6 +52,8 @@ import { ChatMarkdown } from './markdown-renderer';
 import { ChatWidgetRenderer } from './chat-widgets';
 import { CustomSelect } from '@/components/ui/custom-select';
 import { PreviewTooltip } from '@/components/ui/preview-tooltip';
+import { LanguageSwitcher } from '@/components/ui/language-switcher';
+import { useSitePreferences } from '@/context/site-preferences-context';
 
 const THREADS_STORAGE_ID = 'ishan_ai_messenger_threads_v1';
 const VISITOR_STORAGE_ID = 'ishan_ai_visitor_id_v1';
@@ -265,7 +267,7 @@ function ThinkingAccordion({ thinking, isStreaming }) {
                 </span>
             </button>
             {open && (
-                <div className="px-2.5 pb-2.5 pt-1.5 border-t border-purple-500/15 text-[11px] font-mono text-neutral-400 whitespace-pre-wrap leading-relaxed max-h-44 overflow-y-auto">
+                <div className="px-2.5 pb-2.5 pt-1.5 border-t border-purple-500/15 text-[11px] font-mono text-neutral-400 whitespace-pre-wrap leading-relaxed max-h-44 overflow-y-auto chatbot-scroll">
                     {thinking}
                 </div>
             )}
@@ -275,6 +277,7 @@ function ThinkingAccordion({ thinking, isStreaming }) {
 
 export function IshanChatbot() {
     const shouldReduceMotion = useReducedMotion();
+    const { lang, langMeta, t } = useSitePreferences();
 
     // Shell state
     const [isOpen, setIsOpen] = useState(false);
@@ -475,10 +478,10 @@ export function IshanChatbot() {
         };
     }, []);
 
-    // 4b. Auto-generate contextual AI quick prompts per section & mode (cached, zero flicker)
+    // 4b. Auto-generate contextual AI quick prompts per section, mode & language (cached, zero flicker)
     const fetchAiQuickPrompts = useCallback(
-        async (sectionId, activeMode, forceRefresh = false) => {
-            const key = `${sectionId}:${activeMode}`;
+        async (sectionId, activeMode, activeLang = lang, forceRefresh = false) => {
+            const key = `${sectionId}:${activeMode}:${activeLang}`;
             if (!forceRefresh && aiPromptsByKey[key]) return;
 
             aiPromptAbortRef.current?.abort();
@@ -493,6 +496,7 @@ export function IshanChatbot() {
                     body: JSON.stringify({
                         section: sectionId,
                         mode: activeMode,
+                        language: activeLang,
                         forceRefresh,
                     }),
                     signal: ctrl.signal,
@@ -514,18 +518,18 @@ export function IshanChatbot() {
                 }
             }
         },
-        [aiPromptsByKey]
+        [aiPromptsByKey, lang]
     );
 
     useEffect(() => {
         if (!isOpen) return;
-        const key = `${activeSection}:${mode}`;
+        const key = `${activeSection}:${mode}:${lang}`;
         if (aiPromptsByKey[key]) return;
         const timer = setTimeout(() => {
-            fetchAiQuickPrompts(activeSection, mode, false);
+            fetchAiQuickPrompts(activeSection, mode, lang, false);
         }, 280);
         return () => clearTimeout(timer);
-    }, [isOpen, activeSection, mode, aiPromptsByKey, fetchAiQuickPrompts]);
+    }, [isOpen, activeSection, mode, lang, aiPromptsByKey, fetchAiQuickPrompts]);
 
     // 5. Global keyboard shortcuts: Ctrl/Cmd+K to toggle, Esc to close
     useEffect(() => {
@@ -851,6 +855,7 @@ export function IshanChatbot() {
                         messages: payloadMessages,
                         mode,
                         activeSection,
+                        language: lang,
                         sessionId: activeThreadId,
                         visitorId,
                         visitId: getVisitSessionId(),
@@ -1011,6 +1016,7 @@ export function IshanChatbot() {
             messages,
             mode,
             activeSection,
+            lang,
             activeThreadId,
             visitorId,
             visitorProfile,
@@ -1052,6 +1058,7 @@ export function IshanChatbot() {
         }
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(stripMarkdownForSpeech(msg.content));
+        utter.lang = langMeta.speech || 'en-IN';
         utter.rate = 1.03;
         utter.onend = () => setSpeakingMsgId(null);
         utter.onerror = () => setSpeakingMsgId(null);
@@ -1123,7 +1130,7 @@ export function IshanChatbot() {
 
         try {
             const rec = new SR();
-            rec.lang = 'en-US';
+            rec.lang = langMeta.speech || 'en-IN';
             rec.interimResults = true;
             rec.continuous = false;
             rec.maxAlternatives = 1;
@@ -1269,13 +1276,14 @@ export function IshanChatbot() {
     };
 
     const sectionMeta = SECTION_PROMPTS[activeSection] || SECTION_PROMPTS.hero;
-    const promptCacheEntry = aiPromptsByKey[`${activeSection}:${mode}`];
-    const sectionDynamicPrompts = promptCacheEntry?.prompts || sectionMeta.prompts;
+    const promptCacheEntry = aiPromptsByKey[`${activeSection}:${mode}:${lang}`];
+    const localizedFallbackPrompts = lang !== 'en' && Array.isArray(t('chatPrompts')) ? t('chatPrompts') : sectionMeta.prompts;
+    const sectionDynamicPrompts = promptCacheEntry?.prompts || localizedFallbackPrompts;
     const isAiGeneratedPrompts = promptCacheEntry?.source === 'ai_live' || promptCacheEntry?.source === 'ai_cached';
     const activeQuickPrompts = suggestions.length > 0 ? suggestions : sectionDynamicPrompts;
 
     return (
-        <div className="fixed bottom-3 right-2 sm:bottom-5 sm:right-5 z-[90] flex flex-col items-end gap-2.5 sm:gap-3 font-sans max-w-[calc(100vw-1rem)]">
+        <div className="fixed bottom-3 right-2 sm:bottom-4 sm:right-4 2xl:bottom-5 2xl:right-5 z-[90] flex flex-col items-end gap-2 sm:gap-2.5 font-sans max-w-[calc(100vw-1rem)]">
             {/* ── Proactive Section-Aware Greeting Bubble ── */}
             <AnimatePresence>
                 {!isOpen && showGreeting && (
@@ -1284,7 +1292,7 @@ export function IshanChatbot() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
                         transition={{ duration: 0.25 }}
-                        className="hidden sm:block relative max-w-[290px] rounded-2xl rounded-br-sm border border-teal-500/30 bg-[#0d1016] px-4 py-3 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
+                        className="hidden xl:block relative max-w-[270px] rounded-2xl rounded-br-sm border border-teal-500/30 bg-[#0d1016] px-3.5 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.65)]"
                     >
                         <PreviewTooltip variant="detail" title="Dismiss greeting">
                             <button
@@ -1321,6 +1329,7 @@ export function IshanChatbot() {
                 {isOpen && (
                     <motion.section
                         role="dialog"
+                        dir={langMeta.dir}
                         aria-label="Ishan AI Portfolio Messenger"
                         initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 20, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1328,12 +1337,12 @@ export function IshanChatbot() {
                         transition={{ duration: 0.22, ease: 'easeOut' }}
                         className={`flex flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-[#090b10] shadow-[0_24px_80px_rgba(0,0,0,0.85)] transition-[width,height] duration-200 ${
                             isExpanded
-                                ? 'w-[calc(100vw-1rem)] sm:w-[min(94vw,580px)] h-[min(82dvh,740px)]'
-                                : 'w-[calc(100vw-1rem)] sm:w-[min(92vw,410px)] h-[min(78dvh,630px)]'
+                                ? 'w-[calc(100vw-1rem)] sm:w-[min(90vw,540px)] md:w-[min(78vw,560px)] lg:w-[min(64vw,590px)] xl:w-[620px] h-[min(calc(100dvh-5.5rem),640px)] lg:h-[min(calc(100dvh-5.75rem),670px)] 2xl:h-[min(calc(100dvh-6.75rem),720px)]'
+                                : 'w-[calc(100vw-1rem)] sm:w-[min(86vw,396px)] md:w-[min(52vw,408px)] lg:w-[min(42vw,416px)] xl:w-[424px] h-[min(calc(100dvh-5.5rem),580px)] lg:h-[min(calc(100dvh-6rem),604px)] 2xl:h-[min(calc(100dvh-6.75rem),632px)]'
                         }`}
                     >
                         {/* ── Top Header ── */}
-                        <header className="flex items-center justify-between gap-3 px-4 py-3 bg-gradient-to-r from-teal-500/15 via-[#0e121a] to-blue-500/15 border-b border-neutral-800/90 flex-shrink-0">
+                        <header className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 bg-gradient-to-r from-teal-500/15 via-[#0e121a] to-blue-500/15 border-b border-neutral-800/90 flex-shrink-0">
                             <div className="flex items-center gap-2.5 min-w-0">
                                 <PreviewTooltip
                                     variant="image"
@@ -1384,12 +1393,13 @@ export function IshanChatbot() {
                                         </PreviewTooltip>
                                     </div>
                                     <p className="text-[11px] text-neutral-400 truncate">
-                                        Portfolio Assistant · Viewing #{activeSection}
+                                        {t('chatAssistant')} · {t('chatViewing')} #{activeSection}
                                     </p>
                                 </div>
                             </div>
 
                             <div className="flex items-center gap-1">
+                                <LanguageSwitcher compact />
                                 <PreviewTooltip
                                     variant="detail"
                                     side="bottom"
@@ -1428,25 +1438,25 @@ export function IshanChatbot() {
                         {/* TAB 1: HOME                                             */}
                         {/* ═══════════════════════════════════════════════════════ */}
                         {activeTab === 'home' && (
-                            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4">
-                                <div className="rounded-2xl p-4 bg-gradient-to-br from-teal-500/15 via-[#10141d] to-blue-600/15 border border-teal-500/25 space-y-2.5">
-                                    <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
-                                        <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                                        Online · Instant AI + Live Tools
+                            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden chatbot-scroll p-3 space-y-2 flex flex-col">
+                                <div className="rounded-xl p-2.5 bg-gradient-to-br from-teal-500/15 via-[#10141d] to-blue-600/15 border border-teal-500/25 space-y-1.5">
+                                    <div className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-emerald-400">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                        {t('chatOnline')}
                                     </div>
-                                    <h3 className="text-base font-bold text-neutral-100 leading-snug">
-                                        Hi there! Ask me anything about Ishan Chakraborty.
+                                    <h3 className="text-[13.5px] font-bold text-neutral-100 leading-snug">
+                                        {t('chatGreetingTitle')}
                                     </h3>
-                                    <p className="text-xs text-neutral-400 leading-relaxed">
-                                        Explore his MSE FinTech systems, live AI &amp; Full Stack apps, paste a Job Description for a fit score, or take a guided tour.
+                                    <p className="text-[11px] text-neutral-400 leading-snug">
+                                        {t('chatGreetingBody')}
                                     </p>
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('chat')}
-                                        className="w-full mt-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-teal-500 to-blue-500 text-neutral-950 font-bold text-xs flex items-center justify-center gap-2 hover:opacity-95 transition-opacity"
+                                        className="w-full mt-0.5 py-2 px-3.5 rounded-xl bg-gradient-to-r from-teal-500 to-blue-500 text-neutral-950 font-bold text-xs flex items-center justify-center gap-2 hover:brightness-110 transition-all"
                                     >
-                                        <MessageSquare size={14} />
-                                        Start a Conversation
+                                        <MessageSquare size={13} />
+                                        {t('chatStart')}
                                     </button>
                                 </div>
 
@@ -1454,20 +1464,20 @@ export function IshanChatbot() {
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('chat')}
-                                        className="w-full text-left p-3 rounded-xl bg-neutral-900/80 border border-neutral-800 hover:border-teal-500/40 transition-colors flex items-center justify-between gap-2"
+                                        className="w-full text-left px-3 py-2 rounded-xl bg-neutral-900/80 border border-neutral-800 hover:border-teal-500/40 transition-colors flex items-center justify-between gap-2"
                                     >
                                         <div className="min-w-0">
-                                            <p className="text-[10.5px] font-semibold text-teal-400 uppercase tracking-wider">
+                                            <p className="text-[10px] font-semibold text-teal-400 uppercase tracking-wider">
                                                 Continue Recent Chat
                                             </p>
-                                            <p className="text-xs text-neutral-200 truncate mt-0.5">{activeThread.title}</p>
+                                            <p className="text-xs text-neutral-200 truncate">{activeThread.title}</p>
                                         </div>
-                                        <ChevronRight size={15} className="text-neutral-500 flex-shrink-0" />
+                                        <ChevronRight size={14} className="text-neutral-500 flex-shrink-0" />
                                     </button>
                                 )}
 
                                 {/* Quick Action Tiles */}
-                                <div className="grid grid-cols-2 gap-2.5">
+                                <div className="grid grid-cols-2 gap-1.5">
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -1476,48 +1486,48 @@ export function IshanChatbot() {
                                             setInput('Match this Job Description against Ishan’s profile:\n');
                                             setTimeout(() => textareaRef.current?.focus(), 100);
                                         }}
-                                        className="p-3 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-teal-500/40 text-left transition-colors space-y-1"
+                                        className="p-2 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-teal-500/40 text-left transition-colors space-y-0.5"
                                     >
-                                        <Briefcase size={15} className="text-teal-400" />
-                                        <p className="text-xs font-semibold text-neutral-100">JD Fit Matcher</p>
-                                        <p className="text-[11px] text-neutral-500">Paste a JD for instant score</p>
+                                        <Briefcase size={13} className="text-teal-400 mb-0.5" />
+                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">JD Fit Matcher</p>
+                                        <p className="text-[10px] text-neutral-500 truncate">Paste a JD for score</p>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => sendMessage('Start a guided portfolio tour starting with Ishan’s experience section.')}
-                                        className="p-3 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-blue-500/40 text-left transition-colors space-y-1"
+                                        className="p-2 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-blue-500/40 text-left transition-colors space-y-0.5"
                                     >
-                                        <Compass size={15} className="text-blue-400" />
-                                        <p className="text-xs font-semibold text-neutral-100">Guided Tour</p>
-                                        <p className="text-[11px] text-neutral-500">Walk through key sections</p>
+                                        <Compass size={13} className="text-blue-400 mb-0.5" />
+                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">Guided Tour</p>
+                                        <p className="text-[10px] text-neutral-500 truncate">Walk through sections</p>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => sendMessage('Compare Creator Nexus Studio, RelayNest, and YesBill side-by-side.')}
-                                        className="p-3 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-purple-500/40 text-left transition-colors space-y-1"
+                                        className="p-2 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-purple-500/40 text-left transition-colors space-y-0.5"
                                     >
-                                        <Code2 size={15} className="text-purple-400" />
-                                        <p className="text-xs font-semibold text-neutral-100">Compare Apps</p>
-                                        <p className="text-[11px] text-neutral-500">Live snapshots &amp; stacks</p>
+                                        <Code2 size={13} className="text-purple-400 mb-0.5" />
+                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">Compare Apps</p>
+                                        <p className="text-[10px] text-neutral-500 truncate">Live demos &amp; stacks</p>
                                     </button>
                                     <a
                                         href="/Ishan_Chakraborty_Resume.pdf"
                                         download="Ishan_Chakraborty_Resume.pdf"
-                                        className="p-3 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-emerald-500/40 text-left transition-colors space-y-1 block"
+                                        className="p-2 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-emerald-500/40 text-left transition-colors space-y-0.5 block"
                                     >
-                                        <FileText size={15} className="text-emerald-400" />
-                                        <p className="text-xs font-semibold text-neutral-100">Resume PDF</p>
-                                        <p className="text-[11px] text-neutral-500">1-click download</p>
+                                        <FileText size={13} className="text-emerald-400 mb-0.5" />
+                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">Resume PDF</p>
+                                        <p className="text-[10px] text-neutral-500 truncate">1-click download</p>
                                     </a>
                                 </div>
 
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     <div className="flex items-center justify-between gap-2">
-                                        <p className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider inline-flex items-center gap-1.5">
-                                            <span>Suggested for #{activeSection}</span>
+                                        <p className="text-[10.5px] font-semibold text-neutral-400 uppercase tracking-wider inline-flex items-center gap-1.5">
+                                            <span>{t('chatSuggestedFor')} #{activeSection}</span>
                                             {isAiGeneratedPrompts && (
-                                                <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300 normal-case">
-                                                    <Sparkles size={9} /> AI
+                                                <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300 normal-case">
+                                                    <Sparkles size={8} /> AI
                                                 </span>
                                             )}
                                         </p>
@@ -1529,12 +1539,12 @@ export function IshanChatbot() {
                                             <button
                                                 type="button"
                                                 disabled={loadingAiPrompts}
-                                                onClick={() => fetchAiQuickPrompts(activeSection, mode, true)}
+                                                onClick={() => fetchAiQuickPrompts(activeSection, mode, lang, true)}
                                                 aria-label="Refresh AI suggested prompts"
-                                                className="inline-flex items-center gap-1 text-[10.5px] text-teal-400 hover:text-teal-300 disabled:opacity-50 transition-colors"
+                                                className="inline-flex items-center gap-1 text-[10px] text-teal-400 hover:text-teal-300 disabled:opacity-50 transition-colors"
                                             >
-                                                <RefreshCw size={11} className={loadingAiPrompts ? 'animate-spin' : ''} />
-                                                <span>{loadingAiPrompts ? 'Generating…' : 'AI Refresh'}</span>
+                                                <RefreshCw size={10} className={loadingAiPrompts ? 'animate-spin' : ''} />
+                                                <span>{loadingAiPrompts ? t('chatGenerating') : t('chatAiRefresh')}</span>
                                             </button>
                                         </PreviewTooltip>
                                     </div>
@@ -1544,10 +1554,10 @@ export function IshanChatbot() {
                                                 key={p}
                                                 type="button"
                                                 onClick={() => sendMessage(p)}
-                                                className="w-full text-left px-3 py-2 rounded-xl bg-white/[0.03] border border-neutral-800/90 hover:border-teal-500/40 hover:bg-teal-500/[0.06] text-xs text-neutral-300 hover:text-neutral-100 flex items-center justify-between gap-2 transition-colors"
+                                                className="w-full text-left px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-neutral-800/90 hover:border-teal-500/40 hover:bg-teal-500/[0.06] text-[11.5px] text-neutral-300 hover:text-neutral-100 flex items-center justify-between gap-2 transition-colors"
                                             >
                                                 <span className="truncate">{p}</span>
-                                                <ChevronRight size={13} className="text-teal-400 flex-shrink-0" />
+                                                <ChevronRight size={12} className="text-teal-400 flex-shrink-0" />
                                             </button>
                                         ))}
                                     </div>
@@ -1560,8 +1570,9 @@ export function IshanChatbot() {
                         {/* ═══════════════════════════════════════════════════════ */}
                         {activeTab === 'chat' && (
                             <div className="flex-1 flex flex-col min-h-0 relative">
-                                {/* Mode & Thread Toolbar */}
-                                <div className="flex items-center justify-between gap-1 px-2 sm:px-3 py-2 border-b border-neutral-800/80 bg-[#0d1016] flex-shrink-0 z-30">
+                                {/* Mode & Thread Toolbar (shown once visitor is verified) */}
+                                {isProfileVerified && (
+                                <div className="flex items-center justify-between gap-1 px-2.5 sm:px-3 py-1.5 border-b border-neutral-800/80 bg-[#0d1016] flex-shrink-0 z-30">
                                     <div className="flex items-center gap-0.5 sm:gap-1 min-w-0" role="group" aria-label="Assistant mode">
                                         {VISITOR_MODES.map((m) => {
                                             const Icon = m.icon;
@@ -1577,13 +1588,13 @@ export function IshanChatbot() {
                                                     <button
                                                         type="button"
                                                         onClick={() => setMode(m.id)}
-                                                        className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-full text-[10px] sm:text-[11px] font-medium whitespace-nowrap transition-colors ${
+                                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10.5px] font-medium whitespace-nowrap transition-colors ${
                                                             active
                                                                 ? 'bg-teal-500/20 border border-teal-500/40 text-teal-300'
                                                                 : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
                                                         }`}
                                                     >
-                                                        <Icon size={10} className="hidden sm:inline" aria-hidden="true" />
+                                                        <Icon size={10} className={isExpanded ? 'inline' : 'hidden xl:inline'} aria-hidden="true" />
                                                         {m.label}
                                                     </button>
                                                 </PreviewTooltip>
@@ -1674,10 +1685,11 @@ export function IshanChatbot() {
                                         )}
                                     </div>
                                 </div>
+                                )}
 
                                 {/* Saved Threads Drawer Overlay — Solid opaque panel + backdrop scrim (ZERO overlap/bleed!) */}
                                 <AnimatePresence>
-                                    {showThreadsDrawer && (
+                                    {showThreadsDrawer && isProfileVerified && (
                                         <>
                                             <motion.div
                                                 initial={{ opacity: 0 }}
@@ -1685,14 +1697,14 @@ export function IshanChatbot() {
                                                 exit={{ opacity: 0 }}
                                                 onClick={() => setShowThreadsDrawer(false)}
                                                 aria-hidden="true"
-                                                className="absolute inset-x-0 top-[42px] bottom-0 z-20 bg-black/75 backdrop-blur-sm"
+                                                className="absolute inset-x-0 top-[40px] bottom-0 z-20 bg-black/75 backdrop-blur-sm"
                                             />
                                             <motion.div
                                                 initial={{ opacity: 0, y: -8 }}
                                                 animate={{ opacity: 1, y: 0 }}
                                                 exit={{ opacity: 0, y: -8 }}
                                                 transition={{ duration: 0.16 }}
-                                                className="absolute inset-x-2.5 top-[50px] z-30 max-h-[68%] overflow-y-auto rounded-2xl bg-[#0c0f16] border border-neutral-700/90 p-3.5 shadow-[0_22px_56px_rgba(0,0,0,0.9)] ring-1 ring-white/5 space-y-2"
+                                                className="absolute inset-x-2.5 top-[48px] z-30 max-h-[68%] overflow-y-auto chatbot-scroll rounded-2xl bg-[#0c0f16] border border-neutral-700/90 p-3.5 shadow-[0_22px_56px_rgba(0,0,0,0.9)] ring-1 ring-white/5 space-y-2"
                                             >
                                                 <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
                                                     <span className="text-[11px] font-bold text-neutral-300 uppercase tracking-wider">
@@ -1847,39 +1859,37 @@ export function IshanChatbot() {
                                     </div>
                                 )}
 
-                                {/* STRICT COMPULSORY VISITOR CHECK-IN GATE (Blocks chat until Name & Email are saved) */}
+                                {/* STRICT COMPULSORY VISITOR CHECK-IN GATE (Compact zero-scroll fit on all viewports) */}
                                 {!isProfileVerified ? (
-                                    <div className="flex-1 overflow-y-auto p-4 flex items-center justify-center">
+                                    <div className="flex-1 min-h-0 overflow-y-auto chatbot-scroll px-3.5 py-3 flex flex-col">
                                         <form
                                             onSubmit={handleSaveVisitorProfile}
-                                            className="w-full max-w-sm rounded-2xl border border-teal-500/25 bg-[#0c111b] p-4 sm:p-5 space-y-3.5 shadow-xl"
+                                            className="my-auto w-full rounded-2xl border border-teal-500/25 bg-[#0c111b] p-3.5 space-y-2.5 shadow-xl"
                                         >
-                                            <div className="flex items-start gap-3">
-                                                <div className="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-400 shrink-0">
-                                                    <UserCheck size={17} aria-hidden="true" />
+                                            <div className="flex items-center gap-2.5">
+                                                <div className="w-8 h-8 rounded-xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-400 shrink-0">
+                                                    <UserCheck size={15} aria-hidden="true" />
                                                 </div>
                                                 <div className="min-w-0">
-                                                    <h3 className="text-xs sm:text-[13px] font-bold text-neutral-100">
-                                                        Quick Check-In Required
+                                                    <h3 className="text-xs font-bold text-neutral-100 leading-tight">
+                                                        {t('chatCheckInTitle')}
                                                     </h3>
-                                                    <p className="text-[11px] text-neutral-400 leading-relaxed mt-0.5">
-                                                        Enter your name and email to unlock <strong className="text-neutral-200">Ishan AI</strong> so Ishan knows who inquired about his work.
+                                                    <p className="text-[10.5px] text-neutral-400 leading-snug mt-0.5">
+                                                        {t('chatCheckInSub')}
                                                     </p>
                                                 </div>
                                             </div>
 
                                             {pendingPrompt && (
-                                                <div className="px-2.5 py-2 rounded-xl bg-teal-500/10 border border-teal-500/25 text-[11px] text-teal-200 leading-snug">
-                                                    <span className="text-[9.5px] uppercase tracking-wider font-bold text-teal-400 block mb-0.5">
-                                                        Ready to ask right after check-in
-                                                    </span>
-                                                    <span className="line-clamp-2">&ldquo;{pendingPrompt}&rdquo;</span>
+                                                <div className="px-2.5 py-1.5 rounded-lg bg-teal-500/10 border border-teal-500/25 text-[10.5px] text-teal-200 flex items-center gap-1.5 min-w-0">
+                                                    <Sparkles size={11} className="text-teal-400 shrink-0" aria-hidden="true" />
+                                                    <span className="truncate">&ldquo;{pendingPrompt}&rdquo;</span>
                                                 </div>
                                             )}
 
-                                            <div className="space-y-2.5">
+                                            <div className="space-y-2">
                                                 <div>
-                                                    <label htmlFor="chatbot-checkin-name" className="block text-[11px] font-medium text-neutral-300 mb-1">
+                                                    <label htmlFor="chatbot-checkin-name" className="block text-[10.5px] font-medium text-neutral-300 mb-0.5">
                                                         Full Name <span className="text-rose-400">*</span>
                                                     </label>
                                                     <input
@@ -1892,11 +1902,11 @@ export function IshanChatbot() {
                                                         value={profileDraft.name}
                                                         onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
                                                         placeholder="e.g. Priya Nair"
-                                                        className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
+                                                        className="w-full h-9 px-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
                                                     />
                                                 </div>
                                                 <div>
-                                                    <label htmlFor="chatbot-checkin-email" className="block text-[11px] font-medium text-neutral-300 mb-1">
+                                                    <label htmlFor="chatbot-checkin-email" className="block text-[10.5px] font-medium text-neutral-300 mb-0.5">
                                                         Email Address <span className="text-rose-400">*</span>
                                                     </label>
                                                     <input
@@ -1908,12 +1918,12 @@ export function IshanChatbot() {
                                                         value={profileDraft.email}
                                                         onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
                                                         placeholder="you@company.com"
-                                                        className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
+                                                        className="w-full h-9 px-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
                                                     />
                                                 </div>
                                                 <div>
-                                                    <label htmlFor="chatbot-checkin-company" className="block text-[11px] font-medium text-neutral-400 mb-1">
-                                                        Company / Organization <span className="text-neutral-500">(optional)</span>
+                                                    <label htmlFor="chatbot-checkin-company" className="block text-[10.5px] font-medium text-neutral-400 mb-0.5">
+                                                        Company / Role <span className="text-neutral-500">(optional)</span>
                                                     </label>
                                                     <div className="relative">
                                                         <Building2 size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" aria-hidden="true" />
@@ -1925,14 +1935,14 @@ export function IshanChatbot() {
                                                             value={profileDraft.company}
                                                             onChange={(e) => setProfileDraft((p) => ({ ...p, company: e.target.value }))}
                                                             placeholder="Company or Recruiter Team"
-                                                            className="w-full pl-8 pr-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
+                                                            className="w-full h-9 pl-8 pr-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
                                                         />
                                                     </div>
                                                 </div>
                                             </div>
 
                                             {profileError && (
-                                                <p role="alert" className="text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-2.5 py-1.5">
+                                                <p role="alert" className="text-[10.5px] text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-2.5 py-1.5">
                                                     {profileError}
                                                 </p>
                                             )}
@@ -1940,7 +1950,7 @@ export function IshanChatbot() {
                                             <button
                                                 type="submit"
                                                 disabled={savingProfile}
-                                                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-blue-500 text-neutral-950 font-bold text-xs hover:brightness-110 disabled:opacity-50 transition-all"
+                                                className="w-full h-9 rounded-xl bg-gradient-to-r from-teal-500 to-blue-500 text-neutral-950 font-bold text-xs hover:brightness-110 disabled:opacity-50 transition-all"
                                             >
                                                 {savingProfile
                                                     ? 'Verifying & Unlocking…'
@@ -1949,8 +1959,8 @@ export function IshanChatbot() {
                                                       : 'Unlock Ishan AI'}
                                             </button>
 
-                                            <p className="text-[10px] text-neutral-500 text-center">
-                                                Visible only to Ishan Chakraborty in his private portfolio inbox.
+                                            <p className="text-[10px] text-neutral-500 text-center leading-tight">
+                                                Private — only visible to Ishan Chakraborty.
                                             </p>
                                         </form>
                                     </div>
@@ -1958,7 +1968,7 @@ export function IshanChatbot() {
                                 <>
                                 {/* Messages Scroll Area */}
                                 <div
-                                    className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 space-y-4"
+                                    className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden chatbot-scroll p-3 space-y-3.5"
                                     aria-live="polite"
                                     aria-label="Chat messages"
                                 >
@@ -1984,7 +1994,7 @@ export function IshanChatbot() {
                                                 <button
                                                     type="button"
                                                     disabled={loadingAiPrompts}
-                                                    onClick={() => fetchAiQuickPrompts(activeSection, mode, true)}
+                                                    onClick={() => fetchAiQuickPrompts(activeSection, mode, lang, true)}
                                                     className="inline-flex items-center gap-1 text-[10.5px] text-teal-400 hover:text-teal-300 disabled:opacity-50"
                                                 >
                                                     <RefreshCw size={10} className={loadingAiPrompts ? 'animate-spin' : ''} />
@@ -2017,10 +2027,10 @@ export function IshanChatbot() {
                                                     className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                                                 >
                                                     <div
-                                                        className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 ${
+                                                        className={`max-w-[92%] min-w-0 rounded-2xl px-3.5 py-2.5 ${
                                                             isUser
                                                                 ? 'bg-gradient-to-br from-teal-500/25 to-blue-500/25 border border-teal-500/35 text-neutral-100 rounded-br-sm'
-                                                                : 'bg-[#10131b] border border-neutral-800 text-neutral-200 rounded-bl-sm w-full'
+                                                                : 'bg-[#10131b] border border-neutral-800 text-neutral-200 rounded-bl-sm w-full overflow-hidden'
                                                         }`}
                                                     >
                                                         {isUser ? (
@@ -2278,7 +2288,7 @@ export function IshanChatbot() {
                                     <div
                                         role="listbox"
                                         aria-label="Slash commands"
-                                        className="mx-3 mb-1.5 max-h-44 overflow-y-auto rounded-xl border border-neutral-700/90 bg-[#0c0f16] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.85)] space-y-0.5 z-30"
+                                        className="mx-3 mb-1.5 max-h-44 overflow-y-auto chatbot-scroll rounded-xl border border-neutral-700/90 bg-[#0c0f16] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.85)] space-y-0.5 z-30"
                                     >
                                         {slashMatches.map((item) => (
                                             <button
@@ -2358,7 +2368,7 @@ export function IshanChatbot() {
                                                     }
                                                 }
                                             }}
-                                            placeholder="Ask anything or type / for commands…"
+                                            placeholder={t('chatPlaceholder')}
                                             aria-label="Message Ishan AI"
                                             className="flex-1 bg-transparent text-xs text-neutral-100 placeholder:text-neutral-500 resize-none focus:outline-none max-h-24 leading-relaxed py-1"
                                         />
@@ -2440,9 +2450,9 @@ export function IshanChatbot() {
                         {/* TAB 3: CONTACT                                          */}
                         {/* ═══════════════════════════════════════════════════════ */}
                         {activeTab === 'contact' && (
-                            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-4">
-                                <div className="rounded-xl bg-[#10131b] border border-neutral-800 p-3.5 space-y-2.5">
-                                    <p className="text-xs font-bold text-neutral-100">Direct Channels</p>
+                            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden chatbot-scroll p-3 space-y-2">
+                                <div className="rounded-xl bg-[#10131b] border border-neutral-800 p-2.5 space-y-1.5">
+                                    <p className="text-[11.5px] font-bold text-neutral-100">Direct Channels</p>
                                     <div className="flex flex-wrap gap-1.5">
                                         <PreviewTooltip
                                             variant="detail"
@@ -2514,9 +2524,9 @@ export function IshanChatbot() {
                                     </div>
                                 </div>
 
-                                <form onSubmit={handleContactSubmit} className="space-y-2.5">
-                                    <p className="text-xs font-bold text-neutral-100">Send Ishan a Message</p>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <form onSubmit={handleContactSubmit} className="space-y-2">
+                                    <p className="text-[11.5px] font-bold text-neutral-100">Send Ishan a Message</p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                         <input
                                             type="text"
                                             required
@@ -2525,7 +2535,7 @@ export function IshanChatbot() {
                                             onChange={(e) => setContactForm((f) => ({ ...f, name: e.target.value }))}
                                             placeholder="Your Name"
                                             aria-label="Your Name"
-                                            className="w-full px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
+                                            className="w-full h-9 px-3 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                         />
                                         <input
                                             type="email"
@@ -2535,7 +2545,7 @@ export function IshanChatbot() {
                                             onChange={(e) => setContactForm((f) => ({ ...f, email: e.target.value }))}
                                             placeholder="Your Email"
                                             aria-label="Your Email"
-                                            className="w-full px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
+                                            className="w-full h-9 px-3 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                         />
                                     </div>
 
@@ -2546,7 +2556,7 @@ export function IshanChatbot() {
                                         onChange={(e) => setContactForm((f) => ({ ...f, company: e.target.value }))}
                                         placeholder="Company / Organization (optional)"
                                         aria-label="Company (optional)"
-                                        className="w-full px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
+                                        className="w-full h-9 px-3 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                     />
 
                                     {/* Modern Custom Dropdown Select */}
@@ -2558,18 +2568,18 @@ export function IshanChatbot() {
                                     />
 
                                     <textarea
-                                        rows={4}
+                                        rows={isExpanded ? 3 : 2}
                                         required
                                         maxLength={1500}
                                         value={contactForm.message}
                                         onChange={(e) => setContactForm((f) => ({ ...f, message: e.target.value }))}
                                         placeholder="Share role details, project scope, or a quick note…"
                                         aria-label="Message"
-                                        className="w-full px-3 py-2 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 resize-none focus:outline-none focus:border-teal-500/60"
+                                        className="w-full px-3 py-1.5 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 resize-none focus:outline-none focus:border-teal-500/60"
                                     />
                                     {contactStatus.text && (
                                         <p
-                                            className={`text-[11px] rounded-xl px-3 py-2 border ${
+                                            className={`text-[11px] rounded-xl px-3 py-1.5 border ${
                                                 contactStatus.type === 'error'
                                                     ? 'text-rose-300 bg-rose-500/10 border-rose-500/25'
                                                     : 'text-teal-300 bg-teal-500/10 border-teal-500/25'
@@ -2581,7 +2591,7 @@ export function IshanChatbot() {
                                     <button
                                         type="submit"
                                         disabled={contactSending}
-                                        className="w-full py-2.5 rounded-xl bg-teal-500 text-neutral-950 font-bold text-xs hover:bg-teal-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
+                                        className="w-full h-9 rounded-xl bg-teal-500 text-neutral-950 font-bold text-xs hover:bg-teal-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
                                     >
                                         <Mail size={13} />
                                         {contactSending ? 'Saving & Opening Email…' : 'Send & Open Email'}
@@ -2596,9 +2606,9 @@ export function IshanChatbot() {
                             className="grid grid-cols-3 border-t border-neutral-800/90 bg-[#090b10] flex-shrink-0"
                         >
                             {[
-                                { id: 'home', label: 'Home', icon: Home },
-                                { id: 'chat', label: 'Chat', icon: MessageSquare },
-                                { id: 'contact', label: 'Contact', icon: Mail },
+                                { id: 'home', label: t('chatTabHome'), icon: Home },
+                                { id: 'chat', label: t('chatTabChat'), icon: MessageSquare },
+                                { id: 'contact', label: t('chatTabContact'), icon: Mail },
                             ].map((tab) => {
                                 const Icon = tab.icon;
                                 const active = activeTab === tab.id;
@@ -2608,14 +2618,14 @@ export function IshanChatbot() {
                                         type="button"
                                         onClick={() => setActiveTab(tab.id)}
                                         aria-current={active ? 'page' : undefined}
-                                        className={`py-2.5 flex flex-col items-center gap-0.5 text-[11px] font-medium transition-colors relative ${
+                                        className={`py-2 flex flex-col items-center gap-0.5 text-[10.5px] font-medium transition-colors relative ${
                                             active ? 'text-teal-400' : 'text-neutral-500 hover:text-neutral-200'
                                         }`}
                                     >
                                         {active && (
                                             <span className="absolute top-0 inset-x-6 h-0.5 rounded-full bg-teal-400" />
                                         )}
-                                        <Icon size={16} aria-hidden="true" />
+                                        <Icon size={15} aria-hidden="true" />
                                         <span>{tab.label}</span>
                                     </button>
                                 );
@@ -2643,7 +2653,7 @@ export function IshanChatbot() {
                     whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
                     aria-label={isOpen ? 'Close Ishan AI assistant' : 'Open Ishan AI assistant'}
                     aria-expanded={isOpen}
-                    className="relative group w-12 h-12 sm:w-14 sm:h-14 rounded-full p-[2.5px] bg-gradient-to-tr from-teal-400 via-blue-500 to-purple-500 shadow-[0_8px_32px_rgba(20,184,166,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                    className="relative group w-12 h-12 2xl:w-14 2xl:h-14 rounded-full p-[2.5px] bg-gradient-to-tr from-teal-400 via-blue-500 to-purple-500 shadow-[0_8px_32px_rgba(20,184,166,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
                     <span
                         className="absolute -inset-1 rounded-full bg-gradient-to-tr from-teal-400 to-blue-500 opacity-35 blur-md group-hover:opacity-60 transition-opacity"

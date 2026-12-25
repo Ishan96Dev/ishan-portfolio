@@ -4,8 +4,10 @@ import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { resumeData } from "@/data/resume";
 import { BackgroundBeams } from "./ui/background-beams";
+import { useSitePreferences } from "@/context/site-preferences-context";
 
 export function ContactSection() {
+    const { t } = useSitePreferences();
     const [formData, setFormData] = useState({
         name: "",
         email: "",
@@ -115,7 +117,7 @@ export function ContactSection() {
             <div className="w-full max-w-2xl mx-auto p-2 sm:p-4 relative z-10">
                 {/* WCAG 1.3.1, 2.4.6 — h2 (not h1; there is already one h1 in hero-section) */}
                 <h2 id="contact-heading" className="relative z-10 text-3xl sm:text-5xl md:text-7xl bg-clip-text text-transparent bg-gradient-to-b from-neutral-200 to-neutral-400 text-center font-sans font-bold">
-                    Get in Touch
+                    {t('contactHeading')}
                 </h2>
                 <p className="text-neutral-500 max-w-lg mx-auto my-2 text-sm text-center relative z-10">
                     Whether you have a question, a project idea, or just want to say hi, feel free to reach out. I&apos;m always open to discussing new opportunities and collaborations.

@@ -7,12 +7,14 @@ import { TextScramble } from './ui/text-scramble';
 import { SparklesText } from './ui/sparkles-text';
 import profileImg from '@/assets/profile1.jpeg';
 import { resumeData } from '@/data/resume';
+import { useSitePreferences } from '@/context/site-preferences-context';
 
 const SOCIAL_ICON_MAP = { GitHub: Github, LinkedIn: Linkedin, Email: Mail };
 
 export function HeroSection() {
     // WCAG 2.3.3 — respect OS reduced-motion preference
     const shouldReduceMotion = useReducedMotion();
+    const { t } = useSitePreferences();
 
     const fadeInUp = shouldReduceMotion
         ? {}
@@ -34,7 +36,7 @@ export function HeroSection() {
         <section
             id="hero"
             aria-labelledby="hero-name"
-            className="min-h-screen flex items-center justify-center px-4 sm:px-6 md:px-12 pt-24 pb-14 lg:pt-20 lg:pb-0 overflow-hidden relative"
+            className="min-h-[calc(100dvh-1rem)] lg:min-h-screen flex items-center justify-center px-4 sm:px-6 md:px-10 lg:px-12 pt-24 pb-12 md:pt-24 md:pb-12 lg:pt-20 lg:pb-8 overflow-hidden relative"
         >
             {/* Decorative background — hidden from AT */}
             <div className="absolute inset-0 bg-background" aria-hidden="true">
@@ -42,10 +44,10 @@ export function HeroSection() {
                 <div className="absolute left-0 right-0 top-0 -z-10 m-auto h-[310px] w-[310px] rounded-full bg-primary/20 opacity-20 blur-[100px]" />
             </div>
 
-            <div className="container mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+            <div className="container max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-8 lg:gap-12 items-center">
 
                 {/* Left Content */}
-                <div className="space-y-6 sm:space-y-8 z-10 order-2 lg:order-1 min-w-0">
+                <div className="space-y-5 sm:space-y-6 lg:space-y-7 z-10 order-2 md:order-1 md:col-span-7 min-w-0">
 
                     {/* Availability indicator */}
                     <motion.div
@@ -58,15 +60,15 @@ export function HeroSection() {
                             <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
                         </span>
-                        <span className="text-emerald-400">Available</span>
-                        <span className="text-muted-foreground">for new projects</span>
+                        <span className="text-emerald-400">{t('heroAvailable')}</span>
+                        <span className="text-muted-foreground">{t('heroForProjects')}</span>
                     </motion.div>
 
                     <div className="space-y-2">
                         {/* WCAG 1.3.1 — single h1 for the page; id used by aria-labelledby on section */}
                         <h1
                             id="hero-name"
-                            className="text-4xl sm:text-5xl md:text-6xl xl:text-7xl font-bold tracking-tighter leading-[0.95]"
+                            className="text-4xl sm:text-5xl md:text-5xl lg:text-6xl xl:text-7xl font-bold tracking-tighter leading-[0.95]"
                         >
                             <div className="overflow-hidden">
                                 <motion.div
@@ -95,12 +97,12 @@ export function HeroSection() {
                         <motion.div
                             {...fadeIn}
                             transition={{ delay: shouldReduceMotion ? 0 : 0.4 }}
-                            className="text-lg md:text-xl text-muted-foreground max-w-2xl mt-4 space-y-2"
+                            className="text-base sm:text-lg lg:text-xl text-muted-foreground max-w-2xl mt-3 sm:mt-4 space-y-2"
                         >
                             <div>
                                 <SparklesText text={resumeData.title} />
                             </div>
-                            <p className="text-sm md:text-base opacity-85 leading-relaxed">
+                            <p className="text-xs sm:text-sm lg:text-base opacity-85 leading-relaxed">
                                 {resumeData.subtitle}
                             </p>
                         </motion.div>
@@ -146,7 +148,7 @@ export function HeroSection() {
                             className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-all duration-300 hover:shadow-[0_0_20px_rgba(59,130,246,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                         >
                             <Download size={16} aria-hidden="true" />
-                            Download Resume
+                            {t('downloadResume')}
                         </a>
                     </motion.div>
                 </div>
@@ -155,9 +157,9 @@ export function HeroSection() {
                 <motion.div
                     {...scaleIn}
                     transition={{ duration: 1, delay: shouldReduceMotion ? 0 : 0.2 }}
-                    className="relative lg:h-[600px] flex justify-center lg:justify-end order-1 lg:order-2"
+                    className="relative flex justify-center md:justify-end order-1 md:order-2 md:col-span-5"
                 >
-                    <div className="relative w-full max-w-[260px] sm:max-w-sm lg:max-w-md aspect-[3/4] rounded-2xl overflow-hidden border border-white/10 group">
+                    <div className="relative w-full max-w-[240px] sm:max-w-[290px] md:max-w-[290px] lg:max-w-[360px] xl:max-w-[420px] max-h-[340px] sm:max-h-[400px] md:max-h-[410px] lg:max-h-[490px] xl:max-h-[550px] aspect-[3/4] rounded-2xl overflow-hidden border border-white/10 group">
                         <div
                             className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent z-10 opacity-60"
                             aria-hidden="true"

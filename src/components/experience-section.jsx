@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Building2, ExternalLink, MapPin } from 'lucide-react';
 import { resumeData } from '@/data/resume';
 import { PreviewTooltip } from '@/components/ui/preview-tooltip';
+import { useSitePreferences } from '@/context/site-preferences-context';
 
 // Per-experience achievements (using only factual information from the resume)
 const ACHIEVEMENTS = {
@@ -213,6 +214,7 @@ function ExperienceCard({ exp, index }) {
 
 export function ExperienceSection() {
     const shouldReduceMotion = useReducedMotion();
+    const { t } = useSitePreferences();
 
     return (
         // WCAG 1.3.1, 2.4.6 — id for skip link targeting; aria-labelledby labels this landmark
@@ -240,7 +242,7 @@ export function ExperienceSection() {
                         id="experience-heading"
                         className="text-3xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-b from-neutral-200 to-neutral-400"
                     >
-                        Professional Experience
+                        {t('experienceHeading')}
                     </h2>
                     <p className="text-neutral-400 mt-4">
                         A timeline of my career in technology.

@@ -1,6 +1,23 @@
 import './globals.css';
+import { Inter, Space_Grotesk } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
+import { PortfolioVisitTracker } from '@/components/portfolio-visit-tracker';
+import { SitePreferencesProvider } from '@/context/site-preferences-context';
+
+const inter = Inter({
+    subsets: ['latin'],
+    weight: ['400', '500', '600', '700'],
+    variable: '--font-inter',
+    display: 'swap',
+});
+
+const spaceGrotesk = Space_Grotesk({
+    subsets: ['latin'],
+    weight: ['400', '500', '700'],
+    variable: '--font-space-grotesk',
+    display: 'swap',
+});
 
 export const metadata = {
     metadataBase: new URL('https://ishan-portfolio.vercel.app'),
@@ -83,7 +100,7 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
     return (
-        <html lang="en" suppressHydrationWarning>
+        <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`} suppressHydrationWarning>
             <head>
                 <script
                     type="application/ld+json"
@@ -129,8 +146,11 @@ export default function RootLayout({ children }) {
                     }}
                 />
             </head>
-            <body suppressHydrationWarning>
-                {children}
+            <body className="font-sans" suppressHydrationWarning>
+                <SitePreferencesProvider>
+                    {children}
+                    <PortfolioVisitTracker />
+                </SitePreferencesProvider>
                 <Analytics />
                 <SpeedInsights />
             </body>

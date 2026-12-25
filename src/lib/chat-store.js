@@ -29,6 +29,7 @@ const MAX_FEEDBACK = 500;
 const MAX_ENQUIRIES = 400;
 const MAX_VISITORS = 500;
 const MAX_VISITS = 800;
+const MAX_AI_USAGE = 1000;
 
 const EMPTY_STORE = () => ({
     visits: [],
@@ -36,6 +37,7 @@ const EMPTY_STORE = () => ({
     visitors: [],
     feedback: [],
     enquiries: [],
+    aiUsage: [],
 });
 
 const memoryStore = globalThis.__ishanAiMemoryStore || EMPTY_STORE();
@@ -98,7 +100,7 @@ export function classifyTrafficSource(referrer, utmSource = '') {
     if (!raw) return 'Direct';
     try {
         const host = new URL(raw).hostname.replace(/^www\./i, '').toLowerCase();
-        if (!host) return 'Direct';
+        if (!host || host === 'localhost' || host === '127.0.0.1' || host === '::1') return 'Direct';
         if (host.includes('linkedin.com') || host === 'lnkd.in') return 'LinkedIn';
         if (host.includes('github.com') || host.includes('github.io')) return 'GitHub';
         if (host.includes('google.')) return 'Google';
@@ -171,6 +173,7 @@ function normalizeStore(parsed) {
         visitors: Array.isArray(parsed?.visitors) ? parsed.visitors : [],
         feedback: Array.isArray(parsed?.feedback) ? parsed.feedback : [],
         enquiries: Array.isArray(parsed?.enquiries) ? parsed.enquiries : [],
+        aiUsage: Array.isArray(parsed?.aiUsage) ? parsed.aiUsage : [],
     };
 }
 
@@ -197,10 +200,18 @@ async function writeUpstashStore(store) {
 // ─── 2. Vercel Blob (Private Store) Helpers ──────────────────────────────────
 async function readVercelBlobStore() {
     const access = process.env.BLOB_ACCESS_MODE === 'public' ? 'public' : 'private';
-    const result = await blobGet(BLOB_PATHNAME, {
-        access,
-        useCache: false,
-    });
+    let result = null;
+    try {
+        result = await blobGet(BLOB_PATHNAME, {
+            access,
+            useCache: false,
+        });
+    } catch (err) {
+        if (err?.name === 'BlobNotFoundError' || /not found|404/i.test(String(err?.message || ''))) {
+            return EMPTY_STORE();
+        }
+        throw err;
+    }
     if (!result || result.statusCode !== 200 || !result.stream) {
         return EMPTY_STORE();
     }
@@ -216,6 +227,7 @@ async function writeVercelBlobStore(store) {
         access,
         addRandomSuffix: false,
         allowOverwrite: true,
+        cacheControlMaxAge: 0,
         contentType: 'application/json',
     });
     Object.assign(memoryStore, store);
@@ -555,6 +567,9 @@ export async function recordPortfolioVisit({
     visitId = '',
     visitorId = '',
     path: pagePath = '/',
+    pageTitle = '',
+    pagesVisited = [],
+    incrementPageView = false,
     referrer = '',
     utmSource = '',
     utmMedium = '',
@@ -564,6 +579,9 @@ export async function recordPortfolioVisit({
     clientTimezone = '',
     clientConnection = '',
     sectionsViewed = [],
+    maxScrollPct = 0,
+    events = [],
+    isReturning = false,
     durationSec = 0,
     chatbotOpened = false,
     usedChatbot = false,
@@ -592,6 +610,7 @@ export async function recordPortfolioVisit({
     const now = new Date().toISOString();
     const safeVisitId = String(visitId || `pv_${ipHash}_${Date.now()}`).slice(0, 80);
     const safeVisitorId = String(visitorId || ipHash || safeVisitId).slice(0, 80);
+    const cleanPath = String(pagePath || '/').slice(0, 200);
     const cleanRef = String(referrer || '').trim().slice(0, 400);
     const cleanUtmSource = String(utmSource || '').trim().slice(0, 80);
     const cleanUtmMedium = String(utmMedium || '').trim().slice(0, 80);
@@ -601,8 +620,29 @@ export async function recordPortfolioVisit({
     const safeSections = Array.isArray(sectionsViewed)
         ? [...new Set(sectionsViewed.map((s) => String(s || '').replace(/^#/, '').slice(0, 32)).filter(Boolean))].slice(0, 16)
         : [];
+    const safePages = Array.isArray(pagesVisited)
+        ? [...new Set(pagesVisited.map((p) => String(p || '').trim().slice(0, 160)).filter(Boolean))].slice(0, 24)
+        : [];
+    if (cleanPath && !safePages.includes(cleanPath)) safePages.unshift(cleanPath);
+
+    const safeEvents = Array.isArray(events)
+        ? events
+              .filter((ev) => ev && typeof ev === 'object' && ev.type)
+              .slice(-30)
+              .map((ev) => ({
+                  type: String(ev.type).slice(0, 40),
+                  label: String(ev.label || '').slice(0, 100),
+                  ts: String(ev.ts || now).slice(0, 40),
+              }))
+        : [];
+    const safeScroll = Math.max(0, Math.min(100, Math.round(Number(maxScrollPct) || 0)));
 
     const { store } = await readStore();
+
+    const hadEarlierVisit = store.visits.some(
+        (v) => v.visitId !== safeVisitId && safeVisitorId && v.visitorId === safeVisitorId
+    );
+    const resolvedReturning = Boolean(isReturning || hadEarlierVisit);
 
     const knownVisitor = store.visitors.find(
         (v) =>
@@ -615,6 +655,8 @@ export async function recordPortfolioVisit({
 
     let entry = store.visits.find((v) => v.visitId === safeVisitId);
     if (!entry) {
+        const dur = Math.max(0, Math.min(86400, Math.round(Number(durationSec) || 0)));
+        const secs = safeSections.length > 0 ? safeSections : ['hero'];
         entry = {
             id: safeVisitId,
             visitId: safeVisitId,
@@ -637,7 +679,10 @@ export async function recordPortfolioVisit({
             os: String(os || '').slice(0, 40),
             deviceType: String(deviceType || 'Desktop').slice(0, 24),
             userAgent: String(userAgent || '').slice(0, 120),
-            path: String(pagePath || '/').slice(0, 200),
+            path: cleanPath,
+            pageTitle: String(pageTitle || '').slice(0, 140),
+            pagesVisited: safePages.length > 0 ? safePages : [cleanPath],
+            pageViews: 1,
             referrer: cleanRef,
             trafficSource,
             utmSource: cleanUtmSource,
@@ -645,8 +690,12 @@ export async function recordPortfolioVisit({
             utmCampaign: cleanUtmCampaign,
             screen: String(screen || '').slice(0, 32),
             language: String(language || '').slice(0, 32),
-            sectionsViewed: safeSections.length > 0 ? safeSections : ['hero'],
-            durationSec: Math.max(0, Math.min(86400, Math.round(Number(durationSec) || 0))),
+            sectionsViewed: secs,
+            maxScrollPct: safeScroll,
+            events: safeEvents,
+            isReturning: resolvedReturning,
+            durationSec: dur,
+            engaged: Boolean(dur >= 10 || secs.length >= 2 || safeScroll >= 25 || usedChatbot || safeEvents.length > 0),
             chatbotOpened: Boolean(chatbotOpened || usedChatbot),
             usedChatbot: Boolean(usedChatbot),
             chatSessions: sessionId ? [String(sessionId).slice(0, 80)] : [],
@@ -676,9 +725,33 @@ export async function recordPortfolioVisit({
         if (timezone || clientTimezone) entry.timezone = String(timezone || clientTimezone).slice(0, 80);
         if (screen) entry.screen = String(screen).slice(0, 32);
         if (language) entry.language = String(language).slice(0, 32);
+        if (pageTitle) entry.pageTitle = String(pageTitle).slice(0, 140);
+        if (safePages.length > 0) {
+            entry.pagesVisited = [...new Set([...(entry.pagesVisited || [entry.path || '/']), ...safePages])].slice(0, 24);
+        }
+        if (incrementPageView) {
+            entry.pageViews = Number(entry.pageViews || 1) + 1;
+        }
         if (safeSections.length > 0) {
             entry.sectionsViewed = [...new Set([...(entry.sectionsViewed || []), ...safeSections])].slice(0, 16);
         }
+        if (safeScroll > (entry.maxScrollPct || 0)) {
+            entry.maxScrollPct = safeScroll;
+        }
+        if (safeEvents.length > 0) {
+            const prevEvents = Array.isArray(entry.events) ? entry.events : [];
+            const seenKeys = new Set(prevEvents.map((e) => `${e.type}:${e.label}:${e.ts}`));
+            const merged = [...prevEvents];
+            for (const ev of safeEvents) {
+                const k = `${ev.type}:${ev.label}:${ev.ts}`;
+                if (!seenKeys.has(k)) {
+                    seenKeys.add(k);
+                    merged.push(ev);
+                }
+            }
+            entry.events = merged.slice(-40);
+        }
+        if (resolvedReturning) entry.isReturning = true;
         const nextDur = Math.max(0, Math.min(86400, Math.round(Number(durationSec) || 0)));
         if (nextDur > (entry.durationSec || 0)) {
             entry.durationSec = nextDur;
@@ -688,6 +761,14 @@ export async function recordPortfolioVisit({
             entry.usedChatbot = true;
             entry.chatbotOpened = true;
         }
+        entry.engaged = Boolean(
+            entry.engaged ||
+            (entry.durationSec || 0) >= 10 ||
+            (entry.sectionsViewed || []).length >= 2 ||
+            (entry.maxScrollPct || 0) >= 25 ||
+            entry.usedChatbot ||
+            (entry.events || []).length > 0
+        );
         if (sessionId) {
             if (!Array.isArray(entry.chatSessions)) entry.chatSessions = [];
             if (!entry.chatSessions.includes(sessionId)) {
@@ -704,6 +785,70 @@ export async function recordPortfolioVisit({
         .sort((a, b) => new Date(b.lastSeen).getTime() - new Date(a.lastSeen).getTime())
         .slice(0, MAX_VISITS);
 
+    await persistStore(store);
+    return entry;
+}
+
+// ─── Record Detailed AI Token Usage Event (Chat & Prompt Gen) ────────────────
+function buildAiUsageEntry({
+    endpoint = 'chat',
+    model = '',
+    isFallback = false,
+    status = 'ok',
+    visitorName = '',
+    visitorEmail = '',
+    visitorCompany = '',
+    visitorId = '',
+    sessionId = '',
+    ip = '',
+    location = '',
+    mode = 'overview',
+    activeSection = 'hero',
+    promptTokens = 0,
+    reasoningTokens = 0,
+    completionTokens = 0,
+    totalTokens = 0,
+    usageSource = 'estimated',
+    latencyMs = 0,
+    toolsUsed = [],
+    now,
+}) {
+    const p = Math.max(0, Math.round(Number(promptTokens) || 0));
+    const r = Math.max(0, Math.round(Number(reasoningTokens) || 0));
+    const c = Math.max(0, Math.round(Number(completionTokens) || 0));
+    const t = Math.max(p + c, Math.round(Number(totalTokens) || p + c + r));
+    return {
+        id: `ai_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        ts: now || new Date().toISOString(),
+        endpoint: String(endpoint || 'chat').slice(0, 24),
+        model: String(model || 'unknown').slice(0, 80),
+        isFallback: Boolean(isFallback),
+        status: String(status || 'ok').slice(0, 24),
+        visitorName: String(visitorName || '').trim().slice(0, 120),
+        visitorEmail: String(visitorEmail || '').trim().slice(0, 254),
+        visitorCompany: String(visitorCompany || '').trim().slice(0, 120),
+        visitorId: String(visitorId || '').slice(0, 80),
+        sessionId: String(sessionId || '').slice(0, 80),
+        ip: String(ip || '').slice(0, 64),
+        location: String(location || '').slice(0, 120),
+        mode: String(mode || 'overview').slice(0, 32),
+        activeSection: String(activeSection || 'hero').slice(0, 40),
+        promptTokens: p,
+        reasoningTokens: r,
+        completionTokens: c,
+        totalTokens: t,
+        usageSource: usageSource === 'exact' ? 'exact' : 'estimated',
+        latencyMs: Math.max(0, Math.round(Number(latencyMs) || 0)),
+        toolsUsed: Array.isArray(toolsUsed) ? toolsUsed.slice(0, 8) : [],
+    };
+}
+
+export async function recordAiUsageEvent(params) {
+    const now = new Date().toISOString();
+    const entry = buildAiUsageEntry({ ...params, now });
+    const { store } = await readStore();
+    store.aiUsage.unshift(entry);
+    store.aiUsage = store.aiUsage.slice(0, MAX_AI_USAGE);
     await persistStore(store);
     return entry;
 }
@@ -791,12 +936,36 @@ export async function recordChatTurn({
     reasoning,
     toolsUsed = [],
     durationMs = 0,
+    isFallback = false,
+    aiStatus = 'ok',
+    usage = null,
 }) {
     const now = new Date().toISOString();
     const safeSessionId = String(sessionId || `s_${ipHash}_${Date.now()}`).slice(0, 80);
     const cleanName = String(visitorName || '').trim().slice(0, 120);
     const cleanEmail = String(visitorEmail || '').trim().slice(0, 254);
     const cleanCompany = String(visitorCompany || '').trim().slice(0, 120);
+
+    const estPrompt = Math.max(1, Math.ceil((String(userMessage || '').length + 1400) / 4));
+    const estReasoning = Math.ceil(String(reasoning || '').length / 4);
+    const estCompletion = Math.max(1, Math.ceil(String(assistantMessage || '').length / 4));
+    const normalizedUsage = {
+        promptTokens: Math.max(0, Math.round(Number(usage?.promptTokens ?? estPrompt))),
+        reasoningTokens: Math.max(0, Math.round(Number(usage?.reasoningTokens ?? estReasoning))),
+        completionTokens: Math.max(0, Math.round(Number(usage?.completionTokens ?? estCompletion))),
+        totalTokens: Math.max(
+            0,
+            Math.round(
+                Number(
+                    usage?.totalTokens ??
+                        (Number(usage?.promptTokens ?? estPrompt) +
+                            Number(usage?.completionTokens ?? estCompletion) +
+                            Number(usage?.reasoningTokens ?? estReasoning))
+                )
+            )
+        ),
+        usageSource: usage?.usageSource === 'exact' ? 'exact' : 'estimated',
+    };
 
     const turn = {
         id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -809,6 +978,7 @@ export async function recordChatTurn({
         mode: String(mode || 'overview'),
         activeSection: String(activeSection || 'hero'),
         durationMs: Number(durationMs || 0),
+        usage: normalizedUsage,
     };
 
     const { store } = await readStore();
@@ -880,6 +1050,33 @@ export async function recordChatTurn({
         trafficSource: classifyTrafficSource(referrer),
         now,
     });
+
+    store.aiUsage.unshift(
+        buildAiUsageEntry({
+            endpoint: 'chat',
+            model: model || 'unknown',
+            isFallback,
+            status: aiStatus,
+            visitorName: cleanName,
+            visitorEmail: cleanEmail,
+            visitorCompany: cleanCompany,
+            visitorId: visitorId || ipHash,
+            sessionId: safeSessionId,
+            ip,
+            location,
+            mode,
+            activeSection,
+            promptTokens: normalizedUsage.promptTokens,
+            reasoningTokens: normalizedUsage.reasoningTokens,
+            completionTokens: normalizedUsage.completionTokens,
+            totalTokens: normalizedUsage.totalTokens,
+            usageSource: normalizedUsage.usageSource,
+            latencyMs: durationMs,
+            toolsUsed,
+            now,
+        })
+    );
+    store.aiUsage = store.aiUsage.slice(0, MAX_AI_USAGE);
 
     await persistStore(store);
     return turn;
@@ -994,6 +1191,8 @@ export async function recordContactEnquiry({
 // ─── Fetch Full Dashboard Data for Ishan (/admin/chats) ──────────────────────
 export async function getAdminDashboardData() {
     const { mode, store } = await readStore();
+    const nowMs = Date.now();
+    const fiveMinAgo = nowMs - 5 * 60 * 1000;
     const totalTurns = store.conversations.reduce((sum, c) => sum + (c.turns?.length || 0), 0);
     const upCount = store.feedback.filter((f) => f.rating === 'up').length;
     const downCount = store.feedback.filter((f) => f.rating === 'down').length;
@@ -1012,12 +1211,46 @@ export async function getAdminDashboardData() {
         ].filter(Boolean)
     ).size;
 
+    const activeNow = new Set(
+        store.visits
+            .filter((v) => new Date(v.lastSeen || v.firstSeen || 0).getTime() >= fiveMinAgo)
+            .map((v) => v.visitorId || v.ipHash)
+            .filter(Boolean)
+    ).size;
+
+    const totalPageViews = store.visits.reduce((sum, v) => sum + Math.max(1, Number(v.pageViews || 1)), 0);
+    const returningVisitors = store.visits.filter((v) => v.isReturning).length;
+    const engagedVisits = store.visits.filter((v) => v.engaged || v.usedChatbot || (v.durationSec || 0) >= 10).length;
+    const bounceRate =
+        store.visits.length > 0 ? Math.round(((store.visits.length - engagedVisits) / store.visits.length) * 100) : 0;
+    const avgDurationSec =
+        store.visits.length > 0
+            ? Math.round(store.visits.reduce((s, v) => s + Number(v.durationSec || 0), 0) / store.visits.length)
+            : 0;
+    const avgScrollPct =
+        store.visits.length > 0
+            ? Math.round(store.visits.reduce((s, v) => s + Number(v.maxScrollPct || 0), 0) / store.visits.length)
+            : 0;
+
+    // Combine recorded aiUsage with any older conversation turns recorded before aiUsage existed
+    const aiLogs = [...store.aiUsage];
+    const totalTokens = aiLogs.reduce((s, a) => s + Number(a.totalTokens || 0), 0);
+    const promptTokens = aiLogs.reduce((s, a) => s + Number(a.promptTokens || 0), 0);
+    const reasoningTokens = aiLogs.reduce((s, a) => s + Number(a.reasoningTokens || 0), 0);
+    const completionTokens = aiLogs.reduce((s, a) => s + Number(a.completionTokens || 0), 0);
+
     return {
         storageMode: mode,
         gistId: getActiveGistId(),
         stats: {
             totalVisits: store.visits.length,
+            totalPageViews,
             uniquePortfolioVisitors,
+            activeNow,
+            returningVisitors,
+            bounceRate,
+            avgDurationSec,
+            avgScrollPct,
             chatbotUsersCount,
             totalConversations: store.conversations.length,
             totalQuestions: totalTurns,
@@ -1026,8 +1259,14 @@ export async function getAdminDashboardData() {
             uniqueVisitors,
             thumbsUp: upCount,
             thumbsDown: downCount,
+            totalAiCalls: aiLogs.length,
+            totalTokens,
+            promptTokens,
+            reasoningTokens,
+            completionTokens,
         },
         visits: store.visits,
+        aiUsage: aiLogs,
         conversations: store.conversations,
         visitors: store.visitors,
         feedback: store.feedback,
@@ -1039,6 +1278,8 @@ export async function deleteAdminRecord({ type, id }) {
     const { store } = await readStore();
     if (type === 'visit') {
         store.visits = store.visits.filter((v) => v.visitId !== id && v.id !== id);
+    } else if (type === 'ai_usage') {
+        store.aiUsage = store.aiUsage.filter((a) => a.id !== id);
     } else if (type === 'conversation') {
         store.conversations = store.conversations.filter((c) => c.sessionId !== id);
     } else if (type === 'visitor') {

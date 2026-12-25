@@ -24,8 +24,10 @@ dist-ssr/
 .env.*
 !.env.example
 
-# Local chatbot analytics & visitor logs
+# Local chatbot analytics, visitor logs & compliance scan reports
 .data/
+compliance-scan-report.json
+pa11y-report.json
 
 # Testing coverage
 coverage/
@@ -63,3 +65,5 @@ next-env.d.ts
 
 # Misc artefacts
 build-output.txt
+.vercel
+.env*

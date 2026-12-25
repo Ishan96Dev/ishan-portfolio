@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -56,6 +54,7 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+    font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 }
@@ -66,11 +65,10 @@
 }
 
 .text-scramble {
-  font-family: 'Space Grotesk', monospace;
+  font-family: var(--font-space-grotesk), monospace;
 }
 
 /* Custom Scrollbar - Modern Theme */
-/* Webkit browsers (Chrome, Safari, Edge) */
 ::-webkit-scrollbar {
   width: 12px;
   height: 12px;
@@ -109,15 +107,94 @@
   );
 }
 
-/* Firefox */
 * {
   scrollbar-width: thin;
   scrollbar-color: hsl(210, 100%, 50%) hsl(0, 0%, 4%);
 }
 
-/* Smooth scrolling */
 html {
   scroll-behavior: smooth;
+}
+
+/* Slim, subtle scrollbar for the Ishan AI messenger & inner panels */
+.chatbot-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
+.chatbot-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.chatbot-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  border: none;
+}
+
+.chatbot-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+  border: none;
+}
+
+.chatbot-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(20, 184, 166, 0.6);
+}
+
+/* ─── GIGW 3.0 & WCAG 2.1 AA+ Accessibility Utility Modes ─────────────────── */
+html.a11y-high-contrast {
+  --background: 0 0% 0%;
+  --foreground: 0 0% 100%;
+  --muted-foreground: 0 0% 88%;
+  --border: 52 100% 55%;
+  filter: contrast(1.22);
+}
+
+html.a11y-high-contrast a,
+html.a11y-high-contrast button {
+  border-color: rgba(250, 204, 21, 0.7) !important;
+}
+
+html.a11y-grayscale {
+  filter: grayscale(1);
+}
+
+html.a11y-invert {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+html.a11y-invert img,
+html.a11y-invert video,
+html.a11y-invert svg[role="img"] {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+html.a11y-underline-links a {
+  text-decoration: underline !important;
+  text-decoration-thickness: 2px !important;
+  text-underline-offset: 3px !important;
+}
+
+html.a11y-readable-spacing body {
+  letter-spacing: 0.04em;
+  word-spacing: 0.12em;
+  line-height: 1.75;
+}
+
+html.a11y-focus-boost *:focus-visible {
+  outline: 3px solid #facc15 !important;
+  outline-offset: 3px !important;
+}
+
+html.a11y-reduce-motion,
+html.a11y-reduce-motion *,
+html.a11y-reduce-motion *::before,
+html.a11y-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* Reduced motion — respect OS-level preference (WCAG 2.3.3) */

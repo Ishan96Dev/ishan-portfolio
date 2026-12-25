@@ -56,8 +56,9 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
     try {
         const payload = {
             model,
-            max_tokens: 1536,
+            max_tokens: 1792,
             stream: true,
+            stream_options: { include_usage: true },
             temperature: 0.5,
             top_p: 1,
             frequency_penalty: 0,
@@ -70,7 +71,7 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
             payload.tool_choice = 'auto';
         }
 
-        const res = await fetch(NVIDIA_URL, {
+        let res = await fetch(NVIDIA_URL, {
             method: 'POST',
             headers: {
                 Authorization: `Bearer ${apiKey}`,
@@ -80,6 +81,31 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
             body: JSON.stringify(payload),
             signal: controller.signal,
         });
+
+        // Graceful compatibility retry if a specific NIM model rejects stream_options
+        if (res.status === 400) {
+            const firstErr = await res.text().catch(() => '');
+            if (/stream_options/i.test(firstErr)) {
+                delete payload.stream_options;
+                res = await fetch(NVIDIA_URL, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${apiKey}`,
+                        'Content-Type': 'application/json',
+                        Accept: 'text/event-stream',
+                    },
+                    body: JSON.stringify(payload),
+                    signal: controller.signal,
+                });
+            } else {
+                clearTimeout(connectTimer);
+                connectTimer = null;
+                const err = new Error(`NVIDIA API error (${res.status})`);
+                err.status = res.status;
+                err.detail = firstErr.slice(0, 300);
+                throw err;
+            }
+        }
 
         clearTimeout(connectTimer);
         connectTimer = null;
@@ -101,6 +127,7 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
         let buffer = '';
         let fullContent = '';
         let fullReasoning = '';
+        let usage = null;
         /** @type {Map<number, { id: string, type: string, function: { name: string, arguments: string } }>} */
         const toolCallMap = new Map();
 
@@ -122,6 +149,21 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
                     chunk = JSON.parse(dataStr);
                 } catch {
                     continue;
+                }
+
+                if (chunk?.usage && typeof chunk.usage === 'object') {
+                    const u = chunk.usage;
+                    usage = {
+                        promptTokens: Number(u.prompt_tokens || 0),
+                        completionTokens: Number(u.completion_tokens || 0),
+                        reasoningTokens: Number(
+                            u.completion_tokens_details?.reasoning_tokens ||
+                                u.reasoning_tokens ||
+                                Math.ceil(fullReasoning.length / 4)
+                        ),
+                        totalTokens: Number(u.total_tokens || 0),
+                        usageSource: 'exact',
+                    };
                 }
 
                 const delta = chunk?.choices?.[0]?.delta;
@@ -160,7 +202,7 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
             .map(([, v]) => v)
             .filter((tc) => tc.function.name);
 
-        return { content: fullContent, reasoning: fullReasoning, toolCalls };
+        return { content: fullContent, reasoning: fullReasoning, toolCalls, usage };
     } finally {
         if (connectTimer) clearTimeout(connectTimer);
         clearTimeout(totalTimer);
@@ -308,7 +350,8 @@ export async function POST(request) {
     }
 
     const apiKey = process.env.NVIDIA_API_KEY;
-    const { messages: userMessages, mode, activeSection } = validated;
+    const { messages: userMessages, mode, activeSection, language, detectedInputLanguage } = validated;
+    const effectiveLanguage = detectedInputLanguage !== 'en' ? detectedInputLanguage : language;
     const lastUserText = userMessages[userMessages.length - 1]?.content || '';
     const sessionId = typeof parsedBody.sessionId === 'string' ? parsedBody.sessionId.slice(0, 80) : '';
     const visitorId = typeof parsedBody.visitorId === 'string' ? parsedBody.visitorId.slice(0, 80) : '';
@@ -339,6 +382,15 @@ export async function POST(request) {
             let loggedAssistant = '';
             let loggedReasoning = '';
             let finalModelUsed = DEFAULT_MODEL;
+            let usedFallbackModel = false;
+            let aiStatus = 'ok';
+            const aggUsage = {
+                promptTokens: 0,
+                completionTokens: 0,
+                reasoningTokens: 0,
+                totalTokens: 0,
+                exactRounds: 0,
+            };
 
             const emit = (eventObj) => {
                 if (eventObj?.type === 'token' && typeof eventObj.delta === 'string') {
@@ -371,7 +423,12 @@ export async function POST(request) {
                     });
                     usedTools.push(...fbTools);
                 } else {
-                    const systemPrompt = buildSystemPrompt({ mode, activeSection });
+                    const systemPrompt = buildSystemPrompt({
+                        mode,
+                        activeSection,
+                        language,
+                        detectedInputLanguage,
+                    });
                     const conversation = [
                         { role: 'system', content: systemPrompt },
                         ...userMessages,
@@ -403,6 +460,7 @@ export async function POST(request) {
                             if (round === 0 && FALLBACK_MODEL && activeModel !== FALLBACK_MODEL && !request.signal?.aborted) {
                                 activeModel = FALLBACK_MODEL;
                                 finalModelUsed = FALLBACK_MODEL;
+                                usedFallbackModel = true;
                                 emit({ type: 'status', text: 'Routing via fast NVIDIA backup…' });
                                 result = await callNvidiaStream({
                                     apiKey,
@@ -416,6 +474,14 @@ export async function POST(request) {
                             } else {
                                 throw err;
                             }
+                        }
+
+                        if (result?.usage) {
+                            aggUsage.promptTokens += result.usage.promptTokens || 0;
+                            aggUsage.completionTokens += result.usage.completionTokens || 0;
+                            aggUsage.reasoningTokens += result.usage.reasoningTokens || 0;
+                            aggUsage.totalTokens += result.usage.totalTokens || 0;
+                            aggUsage.exactRounds += 1;
                         }
 
                         if (!result.toolCalls || result.toolCalls.length === 0) {
@@ -475,6 +541,9 @@ export async function POST(request) {
                     return;
                 }
                 // Graceful grounded fallback so visitor gets an immediate helpful answer + rich cards
+                usedFallbackModel = true;
+                aiStatus = 'fallback';
+                finalModelUsed = 'grounded-fallback';
                 const fbTools = await runGroundedFallback({
                     userText: lastUserText,
                     activeSection,
@@ -483,13 +552,25 @@ export async function POST(request) {
                 usedTools.push(...fbTools);
             }
 
-            // Persist conversation turn + IP / Network / Reverse DNS telemetry for Ishan's private /admin/chats inbox
+            // Persist conversation turn + IP / Network / Reverse DNS + exact AI token telemetry
             try {
                 const net = await resolveNetworkIntel(request, ip);
                 const resolvedLocation =
                     visitorMeta.location && visitorMeta.location !== 'Local / Direct'
                         ? visitorMeta.location
                         : net.geoFallback?.location || visitorMeta.location;
+                const finalUsage =
+                    aggUsage.exactRounds > 0
+                        ? {
+                              promptTokens: aggUsage.promptTokens,
+                              reasoningTokens: aggUsage.reasoningTokens,
+                              completionTokens: aggUsage.completionTokens,
+                              totalTokens:
+                                  aggUsage.totalTokens ||
+                                  aggUsage.promptTokens + aggUsage.completionTokens + aggUsage.reasoningTokens,
+                              usageSource: 'exact',
+                          }
+                        : null;
 
                 await recordChatTurn({
                     sessionId: sessionId || `s_${visitorMeta.ipHash}`,
@@ -501,6 +582,9 @@ export async function POST(request) {
                     mode,
                     activeSection,
                     model: finalModelUsed,
+                    isFallback: usedFallbackModel,
+                    aiStatus,
+                    usage: finalUsage,
                     ip: net.ip || visitorMeta.ip,
                     ipVersion: net.ipVersion,
                     networkIp: net.networkIp,
@@ -525,7 +609,12 @@ export async function POST(request) {
 
             emit({
                 type: 'suggestions',
-                items: buildFollowUpSuggestions({ usedTools, activeSection, mode }),
+                items: buildFollowUpSuggestions({
+                    usedTools,
+                    activeSection,
+                    mode,
+                    language: effectiveLanguage,
+                }),
             });
             emit({ type: 'done' });
             controller.close();

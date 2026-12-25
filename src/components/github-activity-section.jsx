@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Github, Star, GitFork, Code2, BookOpen, Activity, Flame } from 'lucide-react';
+import { CustomPagination } from '@/components/ui/custom-pagination';
+import { useSitePreferences } from '@/context/site-preferences-context';
 
 const GITHUB_USERNAME = 'Ishan96Dev';
 const GH_CACHE_ID = 'ishan_gh_activity_cache_v2';
@@ -264,7 +266,9 @@ function LanguageBreakdown({ langStats }) {
 
 export function GitHubActivitySection() {
     const shouldReduceMotion = useReducedMotion();
-    const [repos, setRepos] = useState([]);
+    const { t } = useSitePreferences();
+    const [repoPage, setRepoPage] = useState(1);
+    const [repoPageSize, setRepoPageSize] = useState(6);
     const [profile, setProfile] = useState(null);
     const [langStats, setLangStats] = useState([]);
     const [allRepos, setAllRepos] = useState([]);
@@ -285,7 +289,6 @@ export function GitHubActivitySection() {
             .map(([lang, count]) => ({ lang, count }));
 
         setProfile(profileData);
-        setRepos(reposData.slice(0, 6));
         setLangStats(sortedLangs);
         setAllRepos(reposData);
 
@@ -295,6 +298,14 @@ export function GitHubActivitySection() {
             setContrib({ days, total, ...computeStreaks(days) });
         }
     }, []);
+
+    const paginatedRepos = useMemo(() => {
+        if (repoPageSize === 'all') return allRepos;
+        const size = Math.max(1, Number(repoPageSize) || 6);
+        const maxPage = Math.max(1, Math.ceil(allRepos.length / size));
+        const safe = Math.min(repoPage, maxPage);
+        return allRepos.slice((safe - 1) * size, safe * size);
+    }, [allRepos, repoPage, repoPageSize]);
 
     const fetchGitHub = useCallback(async () => {
         let cached = null;
@@ -425,10 +436,10 @@ export function GitHubActivitySection() {
                         id="github-heading"
                         className="text-3xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-b from-neutral-200 to-neutral-400"
                     >
-                        GitHub Activity
+                        {t('githubHeading')}
                     </h2>
                     <p className="text-neutral-400 mt-4 text-sm max-w-xl mx-auto">
-                        Live repository data powered by the GitHub API.
+                        {t('githubSub')}
                     </p>
                 </motion.div>
 
@@ -512,22 +523,36 @@ export function GitHubActivitySection() {
                             )}
                         </div>
 
-                        {/* Recently updated repos */}
+                        {/* Paginated public repositories */}
                         <div>
                             <h3 className="text-base font-semibold text-neutral-300 mb-5">
-                                Recently Updated Repositories
+                                {t('recentRepos')}
                             </h3>
                             <div
                                 className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
                                 role="list"
-                                aria-label="Recent GitHub repositories"
+                                aria-label="GitHub repositories"
                             >
-                                {repos.map((repo) => (
+                                {paginatedRepos.map((repo) => (
                                     <div key={repo.id} role="listitem" className="h-full">
                                         <RepoCard repo={repo} />
                                     </div>
                                 ))}
                             </div>
+                            <CustomPagination
+                                className="mt-6"
+                                ariaLabel="GitHub repositories pagination"
+                                totalItems={allRepos.length}
+                                page={repoPage}
+                                pageSize={repoPageSize}
+                                pageSizeOptions={[6, 9, 12]}
+                                allowAll
+                                onPageChange={setRepoPage}
+                                onPageSizeChange={(sz) => {
+                                    setRepoPageSize(sz);
+                                    setRepoPage(1);
+                                }}
+                            />
                         </div>
 
                         {/* Profile link */}

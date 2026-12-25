@@ -3,18 +3,15 @@
 #
 # Runs on every push to main and on pull requests targeting main.
 # Performs:
-#   1. Build verification (next build)
-#   2. ESLint static analysis
-#   3. Dependency vulnerability audit (npm audit)
-#   4. Container / filesystem CVE scan (Trivy)
-#   5. Secret detection (Gitleaks)
-#   6. Accessibility audit (pa11y-ci against exported HTML)
-#
-# Actual production deployment is handled by Vercel's GitHub integration
-# and fires automatically after this workflow passes.
+#   1. Build verification (next build) & ESLint static analysis
+#   2. Dependency vulnerability audit (npm audit --audit-level=high)
+#   3. Filesystem CVE scan (Trivy)
+#   4. Secret detection (Gitleaks full history)
+#   5. GIGW 3.0, VA/CA Cyber Security, SAST, Legal & Optimization Scan
+#   6. WCAG 2.1 AA Accessibility Audit (pa11y-ci against live Next.js server)
 # ─────────────────────────────────────────────────────────────────────────────
 
-name: CI — Build, Lint, Security & Accessibility
+name: CI — Build, Lint, Security, GIGW & Accessibility
 
 on:
   push:
@@ -44,13 +41,11 @@ jobs:
         run: npm ci
 
       - name: Run ESLint
-        # Invoke ESLint directly — this Next.js version does not ship a lint subcommand.
         run: npx eslint app src --ext .js,.jsx
 
       - name: Build (Next.js production build)
         run: npm run build
 
-      # Upload the .next output so other jobs can reuse it
       - name: Upload build artefact
         uses: actions/upload-artifact@v4
         with:
@@ -60,7 +55,7 @@ jobs:
 
   # ── 2. Dependency Vulnerability Audit ───────────────────────────────────────
   dependency-audit:
-    name: Dependency Vulnerability Audit
+    name: Dependency Vulnerability Audit (VA)
     runs-on: ubuntu-latest
     needs: build-and-lint
 
@@ -77,14 +72,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Fail the job on high or critical vulnerabilities.
-      # --audit-level=high blocks on severity >= high.
       - name: npm audit (high/critical severities)
         run: npm audit --audit-level=high
 
   # ── 3. Trivy CVE Scan (filesystem) ──────────────────────────────────────────
   trivy-scan:
-    name: Trivy CVE Scan
+    name: Trivy CVE Scan (VA)
     runs-on: ubuntu-latest
     needs: build-and-lint
 
@@ -97,10 +90,8 @@ jobs:
         with:
           scan-type: fs
           scan-ref: .
-          # Only fail on CRITICAL or HIGH findings; ignore unfixed
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          # Suppress noisy output — only show table summary
           format: table
           exit-code: 1
 
@@ -114,7 +105,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          # Full history required for Gitleaks to scan all commits
           fetch-depth: 0
 
       - name: Run Gitleaks
@@ -122,7 +112,44 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # ── 5. Accessibility Audit (pa11y-ci) ───────────────────────────────────────
+  # ── 5. GIGW 3.0, VA/CA Cyber Security & Optimization Scan ──────────────────
+  gigw-va-ca-scan:
+    name: GIGW 3.0, VA/CA Security & Optimization Scan
+    runs-on: ubuntu-latest
+    needs: build-and-lint
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download production build
+        uses: actions/download-artifact@v4
+        with:
+          name: nextjs-build
+          path: .next
+
+      - name: Run GIGW 3.0, VA/CA Security & Optimization Scanner
+        run: npm run scan:compliance
+
+      - name: Upload compliance scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gigw-va-ca-report
+          path: compliance-scan-report.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # ── 6. Accessibility Audit (pa11y-ci WCAG 2.1 AA across all public pages) ──
   accessibility-audit:
     name: Accessibility Audit (pa11y-ci WCAG 2.1 AA)
     runs-on: ubuntu-latest
@@ -141,34 +168,38 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Install pa11y-ci and a lightweight static server
-      - name: Install pa11y-ci and serve
-        run: npm install --no-save pa11y-ci serve
+      - name: Download production build
+        uses: actions/download-artifact@v4
+        with:
+          name: nextjs-build
+          path: .next
 
-      # Build a static export of the Next.js app
-      - name: Build static export
-        run: npx next build
-        env:
-          # Allow static export for pa11y; Vercel uses SSR in production
-          NEXT_EXPORT: true
+      - name: Install pa11y-ci
+        run: npm install --no-save pa11y-ci
 
-      # Serve the exported output on port 3000 and run pa11y against it
-      - name: Serve static export and run pa11y-ci
+      - name: Serve production Next.js app and run pa11y-ci across all public pages
         run: |
-          npx serve out -p 3000 &
+          npx next start -p 3000 -H 127.0.0.1 &
           SERVER_PID=$!
-          sleep 5
+          for i in $(seq 1 20); do
+            curl -sf http://127.0.0.1:3000 >/dev/null && break
+            sleep 1
+          done
           npx pa11y-ci \
             --standard WCAG2AA \
             --reporter cli \
-            http://localhost:3000
-          kill $SERVER_PID
-        # Continue on pa11y violations so they are surfaced as a warning
-        # rather than hard-blocking the deployment. Change `continue-on-error`
-        # to `false` once all existing violations are resolved.
+            http://127.0.0.1:3000 \
+            http://127.0.0.1:3000/privacy-policy \
+            http://127.0.0.1:3000/terms \
+            http://127.0.0.1:3000/disclaimer \
+            http://127.0.0.1:3000/accessibility-statement \
+            http://127.0.0.1:3000/security-policy \
+            http://127.0.0.1:3000/sitemap
+          STATUS=$?
+          kill $SERVER_PID || true
+          exit $STATUS
         continue-on-error: true
 
-      # Upload pa11y report as an artefact
       - name: Save pa11y results
         if: always()
         uses: actions/upload-artifact@v4

@@ -8,6 +8,7 @@ import {
     Award,
 } from 'lucide-react';
 import { resumeData } from '@/data/resume';
+import { useSitePreferences } from '@/context/site-preferences-context';
 
 // ─── Stat cards ──────────────────────────────────────────────────────────────
 const STATS = [
@@ -32,6 +33,7 @@ const FOCUS_AREAS = [
 export function AboutSection() {
     // WCAG 2.3.3 — skip entrance animations when user prefers reduced motion
     const shouldReduceMotion = useReducedMotion();
+    const { t } = useSitePreferences();
 
     return (
         <section
@@ -59,7 +61,7 @@ export function AboutSection() {
                         id="about-heading"
                         className="text-3xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-b from-neutral-200 to-neutral-400"
                     >
-                        About Me
+                        {t('aboutHeading')}
                     </h2>
                     <div className="h-1 w-20 bg-primary rounded-full mx-auto mt-4" aria-hidden="true" />
                 </motion.div>
@@ -142,7 +144,7 @@ export function AboutSection() {
                 </motion.div>
 
                 {/* ── Education, Certifications & Interests ── */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
 
                     {/* Education */}
                     <motion.div
@@ -204,7 +206,7 @@ export function AboutSection() {
                         whileInView={shouldReduceMotion ? undefined : { opacity: 1, x: 0 }}
                         viewport={{ once: true }}
                         transition={{ duration: 0.5, delay: 0.2 }}
-                        className="p-6 rounded-2xl bg-neutral-900/50 border border-neutral-800"
+                        className="p-6 rounded-2xl bg-neutral-900/50 border border-neutral-800 md:col-span-2 lg:col-span-1"
                     >
                         <div className="flex items-center gap-2 mb-5">
                             <Sparkles size={18} className="text-purple-400" aria-hidden="true" />

@@ -10,7 +10,6 @@ import { CurrentlyExploringSection } from '@/components/currently-exploring-sect
 import { ContactSection } from '@/components/contact-section';
 import { Footer } from '@/components/ui/footer';
 import { IshanChatbot } from '@/components/chatbot/ishan-chatbot';
-import { PortfolioVisitTracker } from '@/components/portfolio-visit-tracker';
 
 export default function Home() {
     return (
@@ -35,7 +34,6 @@ export default function Home() {
                 <ContactSection />
             </main>
             <Footer />
-            <PortfolioVisitTracker />
             <IshanChatbot />
         </div>
     );

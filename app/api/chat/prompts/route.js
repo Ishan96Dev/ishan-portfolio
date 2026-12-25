@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getClientIp, checkRateLimit, validateOrigin, sanitizeText } from '@/lib/chat-security';
 import { PORTFOLIO_SECTIONS } from '@/lib/portfolio-knowledge';
+import { extractVisitorMeta, recordAiUsageEvent } from '@/lib/chat-store';
+import { normalizeLanguageCode, getLanguageMeta } from '@/lib/languages';
+import { TRANSLATIONS } from '@/data/translations';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +15,7 @@ const FAST_PROMPT_MODEL =
     process.env.NVIDIA_MODEL ||
     'nvidia/nemotron-3.5-lightning-30b-a3b';
 
-const CACHE_TTL_MS = 20 * 60 * 1000; // 20 minutes per section+mode
+const CACHE_TTL_MS = 20 * 60 * 1000; // 20 minutes per section+mode+language
 const promptCache = globalThis.__ishanAiPromptCache || new Map();
 globalThis.__ishanAiPromptCache = promptCache;
 
@@ -35,7 +38,6 @@ function parsePromptsArray(rawText) {
         .replace(/```/g, '')
         .trim();
 
-    // Try strict JSON object or array first
     const jsonMatch = cleaned.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
     if (jsonMatch) {
         try {
@@ -44,11 +46,10 @@ function parsePromptsArray(rawText) {
             if (Array.isArray(arr)) {
                 const valid = arr
                     .map((s) => String(s || '').replace(/^[-*•\d.)\s]+/, '').trim())
-                    .filter((s) => s.length >= 8 && s.length <= 78);
+                    .filter((s) => s.length >= 6 && s.length <= 115);
                 if (valid.length >= 3) return valid.slice(0, 3);
             }
         } catch {
-            // Handle models that occasionally mix single/double quotes inside JSON arrays
             const bracketMatch = jsonMatch[0].match(/\[([\s\S]*)\]/);
             if (bracketMatch) {
                 const extracted = [];
@@ -56,7 +57,7 @@ function parsePromptsArray(rawText) {
                 let m;
                 while ((m = re.exec(bracketMatch[1])) !== null) {
                     const item = (m[1] || m[2] || '').replace(/\\(["'])/g, '$1').trim();
-                    if (item.length >= 8 && item.length <= 78) extracted.push(item);
+                    if (item.length >= 6 && item.length <= 115) extracted.push(item);
                 }
                 if (extracted.length >= 3) return extracted.slice(0, 3);
             }
@@ -66,7 +67,7 @@ function parsePromptsArray(rawText) {
     const lines = cleaned
         .split('\n')
         .map((l) => l.replace(/^[-*•\d.)\s"]+/, '').replace(/[",]+$/, '').trim())
-        .filter((l) => l.length >= 8 && l.length <= 68);
+        .filter((l) => l.length >= 6 && l.length <= 100);
     return lines.length >= 3 ? lines.slice(0, 3) : null;
 }
 
@@ -90,10 +91,12 @@ export async function POST(request) {
 
     const section = PORTFOLIO_SECTIONS[body?.section] ? body.section : 'hero';
     const mode = ['overview', 'recruiter', 'engineer'].includes(body?.mode) ? body.mode : 'overview';
+    const language = normalizeLanguageCode(body?.language || 'en');
+    const langMeta = getLanguageMeta(language);
     const forceRefresh = Boolean(body?.forceRefresh);
     const lastTopic = sanitizeText(body?.lastTopic || '', 160);
 
-    const cacheKey = `${section}:${mode}`;
+    const cacheKey = `${section}:${mode}:${language}`;
     if (!forceRefresh && !lastTopic) {
         const hit = promptCache.get(cacheKey);
         if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {
@@ -101,24 +104,35 @@ export async function POST(request) {
                 prompts: hit.prompts,
                 source: 'ai_cached',
                 section,
+                language,
             });
         }
     }
 
     const apiKey = process.env.NVIDIA_API_KEY;
-    const fallback = CURATED_FALLBACKS[section] || CURATED_FALLBACKS.hero;
+    const fallback =
+        language !== 'en' && TRANSLATIONS[language]?.chatPrompts?.length
+            ? TRANSLATIONS[language].chatPrompts
+            : CURATED_FALLBACKS[section] || CURATED_FALLBACKS.hero;
+
     if (!apiKey) {
-        return NextResponse.json({ prompts: fallback, source: 'curated', section });
+        return NextResponse.json({ prompts: fallback, source: 'curated', section, language });
     }
 
     const secInfo = PORTFOLIO_SECTIONS[section];
-    const systemPrompt =
-        'You generate 3 crisp, clickable follow-up questions for visitors on Ishan Chakraborty’s developer portfolio (Sr. Executive Technology at Metropolitan Stock Exchange of India MSE — MDash, Inspection App, .exe desktop tools, VAPT; Ex-Katonic.ai QA & Data Scientist; Builder of Creator Nexus Studio, RelayNest, YesBill, DocForge, MCP OpenAI Image Generator). Return ONLY valid JSON: {"prompts":["q1","q2","q3"]}. Each prompt MUST be 4 to 9 words (under 52 chars), specific, diverse, and tailored to the current section and visitor mode.';
+    const langInstruction =
+        language === 'en'
+            ? 'Write all 3 prompts in natural English (4 to 9 words each).'
+            : `Write ALL 3 prompts strictly in ${langMeta.name} (${langMeta.nativeLabel}) using authentic ${langMeta.script} script (short clickable questions under 70 chars; preserve technical terms like MSE, MDash, AI, RAG, RelayNest).`;
+
+    const systemPrompt = `You generate 3 crisp, clickable follow-up questions for visitors on Ishan Chakraborty’s developer portfolio (Sr. Executive Technology at Metropolitan Stock Exchange of India MSE — MDash, Inspection App, .exe desktop tools, VAPT; Ex-Katonic.ai QA & Data Scientist; Builder of Creator Nexus Studio, RelayNest, YesBill, DocForge, MCP OpenAI Image Generator). ${langInstruction} Return ONLY valid JSON: {"prompts":["q1","q2","q3"]}.`;
 
     const userPrompt = `Current portfolio section: "${secInfo.label}" (${secInfo.summary}).
-Visitor mode: "${mode}".${lastTopic ? `\nVisitor last asked about: "${lastTopic}".` : ''}${forceRefresh ? `\nGenerate 3 fresh, different angles (variation seed ${Date.now() % 997}).` : ''}
+Visitor mode: "${mode}".
+Target language: ${langMeta.name} (${langMeta.nativeLabel}).${lastTopic ? `\nVisitor last asked about: "${lastTopic}".` : ''}${forceRefresh ? `\nGenerate 3 fresh, different angles (variation seed ${Date.now() % 997}).` : ''}
 Output ONLY JSON {"prompts":[...]}.`;
 
+    const startedAtMs = Date.now();
     try {
         const res = await fetch(NVIDIA_URL, {
             method: 'POST',
@@ -128,7 +142,7 @@ Output ONLY JSON {"prompts":[...]}.`;
             },
             body: JSON.stringify({
                 model: FAST_PROMPT_MODEL,
-                max_tokens: 260,
+                max_tokens: language === 'en' ? 260 : 420,
                 temperature: forceRefresh ? 0.85 : 0.6,
                 stream: false,
                 chat_template_kwargs: { enable_thinking: false },
@@ -137,7 +151,7 @@ Output ONLY JSON {"prompts":[...]}.`;
                     { role: 'user', content: userPrompt },
                 ],
             }),
-            signal: AbortSignal.timeout(8000),
+            signal: AbortSignal.timeout(9000),
         });
 
         if (res.ok) {
@@ -148,11 +162,36 @@ Output ONLY JSON {"prompts":[...]}.`;
                 if (!lastTopic) {
                     promptCache.set(cacheKey, { ts: Date.now(), prompts });
                 }
+                try {
+                    const meta = extractVisitorMeta(request, ip);
+                    const u = json?.usage;
+                    const estPrompt = Math.ceil((systemPrompt.length + userPrompt.length) / 4);
+                    const estComp = Math.ceil(content.length / 4);
+                    await recordAiUsageEvent({
+                        endpoint: 'prompts',
+                        model: FAST_PROMPT_MODEL,
+                        isFallback: false,
+                        status: 'ok',
+                        ip: meta.ip,
+                        location: meta.location,
+                        mode,
+                        activeSection: section,
+                        promptTokens: u?.prompt_tokens ?? estPrompt,
+                        reasoningTokens: u?.completion_tokens_details?.reasoning_tokens ?? 0,
+                        completionTokens: u?.completion_tokens ?? estComp,
+                        totalTokens: u?.total_tokens ?? (u ? (u.prompt_tokens || 0) + (u.completion_tokens || 0) : estPrompt + estComp),
+                        usageSource: u ? 'exact' : 'estimated',
+                        latencyMs: Date.now() - startedAtMs,
+                    });
+                } catch {
+                    /* non-blocking telemetry */
+                }
                 return NextResponse.json({
                     prompts,
                     source: 'ai_live',
                     model: FAST_PROMPT_MODEL,
                     section,
+                    language,
                 });
             }
         }
@@ -160,5 +199,5 @@ Output ONLY JSON {"prompts":[...]}.`;
         /* fast fallback */
     }
 
-    return NextResponse.json({ prompts: fallback, source: 'curated', section });
+    return NextResponse.json({ prompts: fallback, source: 'curated', section, language });
 }

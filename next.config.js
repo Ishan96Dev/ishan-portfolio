@@ -1,8 +1,8 @@
 /** @type {import('next').NextConfig} */
 
-const isDev = process.env.NODE_ENV === 'development'
+const isDev = process.env.NODE_ENV === 'development';
 
-// Security headers applied to all routes
+// Hardened OWASP / VAPT / GIGW 3.0 security headers applied to all routes
 const securityHeaders = [
     // Prevent clickjacking — only allow framing from same origin
     {
@@ -19,62 +19,69 @@ const securityHeaders = [
         key: 'Referrer-Policy',
         value: 'strict-origin-when-cross-origin',
     },
-    // Restrict browser feature access
+    // Restrict browser features while allowing same-origin microphone for chatbot voice dictation
     {
         key: 'Permissions-Policy',
-        value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+        value: 'camera=(), microphone=(self), geolocation=(), payment=(), usb=(), browsing-topics=()',
     },
-    // Force HTTPS for 2 years, include sub-domains
+    // Force HTTPS for 2 years, include sub-domains & preload
     {
         key: 'Strict-Transport-Security',
         value: 'max-age=63072000; includeSubDomains; preload',
     },
-    // Basic XSS protection for older browsers (belt-and-suspenders)
+    // Cross-Origin isolation & resource hardening
+    {
+        key: 'Cross-Origin-Opener-Policy',
+        value: 'same-origin',
+    },
+    {
+        key: 'Cross-Origin-Resource-Policy',
+        value: 'same-origin',
+    },
+    {
+        key: 'X-DNS-Prefetch-Control',
+        value: 'on',
+    },
+    {
+        key: 'X-Permitted-Cross-Domain-Policies',
+        value: 'none',
+    },
+    // Belt-and-suspenders legacy XSS filter header
     {
         key: 'X-XSS-Protection',
         value: '1; mode=block',
     },
-    // Content Security Policy — allows self + trusted CDNs (Google Fonts, Vercel analytics)
+    // Content Security Policy — strict self + Vercel analytics + GitHub APIs
     {
         key: 'Content-Security-Policy',
         value: [
             "default-src 'self'",
-            // Scripts: self + Vercel analytics/speed-insights.
-            // 'unsafe-eval' is added in dev only — React needs it for call-stack reconstruction
-            // and hot-module replacement. Production builds never use eval().
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'self'",
             `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://va.vercel-scripts.com https://vercel.live`,
-            // Styles: self + inline (Tailwind/CSS-in-JS) + Google Fonts
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-            // Images: self + data URIs (for inline SVGs) + blob:
+            "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob:",
-            // Fonts: self + Google Fonts CDN
-            "font-src 'self' https://fonts.gstatic.com",
-            // Connections: self + GitHub API (activity section) + Vercel analytics endpoints
+            "font-src 'self' data:",
             "connect-src 'self' https://api.github.com https://github-contributions-api.jogruber.de https://vitals.vercel-insights.com https://va.vercel-scripts.com",
-            // Workers, objects: none
             "worker-src 'none'",
             "object-src 'none'",
-            // Frames: none (portfolio has no iframes)
             "frame-src 'none'",
-            // Upgrade HTTP requests to HTTPS
-            "upgrade-insecure-requests",
+            'upgrade-insecure-requests',
         ].join('; '),
     },
 ];
 
 const nextConfig = {
+    // Eliminate X-Powered-By header fingerprinting (VAPT / OWASP best practice)
+    poweredByHeader: false,
     images: {
-        // Allow WebP and AVIF formats for best compression
         formats: ['image/webp', 'image/avif'],
-        // Minimize re-optimization on every request
         minimumCacheTTL: 60 * 60 * 24 * 30, // 30 days
-        // Reasonable quality default
         deviceSizes: [640, 750, 828, 1080, 1200, 1920],
         imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
     },
-    // Compress responses
     compress: true,
-    // Apply security headers to all routes
     async headers() {
         return [
             {
