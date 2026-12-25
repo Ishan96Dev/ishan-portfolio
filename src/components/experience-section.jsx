@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
+import { Building2, ExternalLink, MapPin } from 'lucide-react';
 import { resumeData } from '@/data/resume';
 
 // Per-experience achievements (using only factual information from the resume)
@@ -116,6 +117,41 @@ function ExperienceCard({ exp, index }) {
                             <time>{exp.period}</time>
                         </span>
                     </div>
+
+                    {/* Compact Company Info bar */}
+                    {exp.companyInfo && (
+                        <div className="mb-5 rounded-xl bg-white/[0.03] border border-neutral-800/90 px-4 py-3 flex flex-col gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-300">
+                                    <span className="inline-flex items-center gap-1.5 font-medium text-neutral-200">
+                                        <Building2 size={13} className="text-teal-400 flex-shrink-0" aria-hidden="true" />
+                                        {exp.companyInfo.industry}
+                                    </span>
+                                    {exp.companyInfo.headquarters && (
+                                        <span className="inline-flex items-center gap-1 text-neutral-400">
+                                            <MapPin size={12} className="text-neutral-500 flex-shrink-0" aria-hidden="true" />
+                                            {exp.companyInfo.headquarters}
+                                        </span>
+                                    )}
+                                </div>
+                                {exp.companyInfo.website && (
+                                    <a
+                                        href={exp.companyInfo.website}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label={`Visit ${exp.company} official website at ${exp.companyInfo.websiteLabel} (opens in new tab)`}
+                                        className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-teal-500/10 border border-teal-500/25 text-teal-300 hover:bg-teal-500/20 hover:border-teal-400/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                                    >
+                                        {exp.companyInfo.websiteLabel}
+                                        <ExternalLink size={11} aria-hidden="true" />
+                                    </a>
+                                )}
+                            </div>
+                            <p className="text-xs text-neutral-400 leading-relaxed">
+                                {exp.companyInfo.overview}
+                            </p>
+                        </div>
+                    )}
 
                     {/* Description */}
                     <p className="text-neutral-400 text-sm leading-relaxed mb-5">{exp.description}</p>

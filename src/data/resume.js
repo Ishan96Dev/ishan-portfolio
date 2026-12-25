@@ -48,6 +48,13 @@ export const resumeData = {
         {
             company: "Metropolitan Stock Exchange of India (MSE)",
             location: "Mumbai",
+            companyInfo: {
+                website: "https://mseindia.com",
+                websiteLabel: "mseindia.com",
+                industry: "Stock Exchange & Financial Markets",
+                headquarters: "Mumbai, India",
+                overview: "SEBI-regulated national stock exchange in India operating across Equities, Equity Derivatives, Currency Derivatives, Debt Market, and SME segments, anchored by its flagship SX40 benchmark index."
+            },
             logo: mseiLogo,
             role: "Sr. Executive (Technology)",
             period: "June 12, 2026 – Present",
@@ -82,6 +89,14 @@ export const resumeData = {
         },
         {
             company: "Metropolitan Stock Exchange of India (MSEI)",
+            location: "Mumbai",
+            companyInfo: {
+                website: "https://mseindia.com",
+                websiteLabel: "mseindia.com",
+                industry: "Stock Exchange & Financial Markets",
+                headquarters: "Mumbai, India",
+                overview: "SEBI-regulated national stock exchange providing trading and market data infrastructure across equity, currency derivatives, and debt market segments."
+            },
             logo: mseiLogo,
             role: "Freelance Python Backend Developer",
             period: "April 2026 – Present",
@@ -90,6 +105,14 @@ export const resumeData = {
         },
         {
             company: "Katonic.ai",
+            location: "Remote / India",
+            companyInfo: {
+                website: "https://www.katonic.ai",
+                websiteLabel: "katonic.ai",
+                industry: "Enterprise Sovereign AI & MLOps Platform",
+                headquarters: "Sydney, Australia",
+                overview: "Full-stack enterprise Generative AI and MLOps platform enabling organizations to build, test, deploy, and govern LLM workflows and AI agents securely on private cloud and on-premises infrastructure."
+            },
             logo: katonicLogo,
             role: "QA Engineer",
             period: "January 2024 – December 2025",
@@ -98,6 +121,14 @@ export const resumeData = {
         },
         {
             company: "Katonic.ai",
+            location: "Remote / India",
+            companyInfo: {
+                website: "https://www.katonic.ai",
+                websiteLabel: "katonic.ai",
+                industry: "Enterprise Sovereign AI & MLOps Platform",
+                headquarters: "Sydney, Australia",
+                overview: "Enterprise AI & MLOps platform focused on production ML model deployment, Generative AI workflows, and enterprise governance."
+            },
             logo: katonicLogo,
             role: "Data Scientist",
             period: "September 2021 – January 2024",
@@ -106,6 +137,14 @@ export const resumeData = {
         },
         {
             company: "Sectona",
+            location: "Mumbai",
+            companyInfo: {
+                website: "https://sectona.com",
+                websiteLabel: "sectona.com",
+                industry: "Cybersecurity & Privileged Access Management",
+                headquarters: "Mumbai, India",
+                overview: "Cybersecurity software company delivering Privileged Access Management (PAM), endpoint privilege security, and session monitoring solutions across enterprise and cloud environments."
+            },
             logo: sectonaLogo,
             role: "Test Engineer Intern",
             period: "January 2020 – March 2020",
