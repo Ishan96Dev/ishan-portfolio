@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const MAX_ITEMS = 35;
 const MAX_CACHE_ENTRIES = 3500;
-const TR_RATE_PER_MINUTE = 120;
-const TR_RATE_PER_DAY = 900;
+const TR_RATE_PER_MINUTE = 200;
+const TR_RATE_PER_DAY = 1500;
 
 /** @type {Map<string, string>} */
 const trCache = globalThis.__ishanSiteTrCache || new Map();
@@ -99,7 +99,7 @@ export async function POST(request) {
     const out = {};
     const missing = [];
     for (const item of texts) {
-        const hit = trCache.get(`v4::${targetLang}::${item}`);
+        const hit = trCache.get(`v5::${targetLang}::${item}`);
         if (hit) {
             out[item] = hit;
         } else {
@@ -155,9 +155,10 @@ MANDATORY RULES:
 
     const translateWithRecovery = async (items) => {
         if (!items.length) return [];
-        let arr = await callBatchModel(items, FAST_CHAT_MODEL);
+        // Use flagship Super 120B primary for crisp, accurate Indic & Urdu transliteration without garbling
+        let arr = await callBatchModel(items, DEFAULT_CHAT_MODEL);
         if (!arr) {
-            arr = await callBatchModel(items, DEFAULT_CHAT_MODEL);
+            arr = await callBatchModel(items, FAST_CHAT_MODEL);
         }
         if (arr) return arr;
 
@@ -178,7 +179,7 @@ MANDATORY RULES:
             const val = translated[idx] || orig;
             out[orig] = val;
             if (val && val !== orig) {
-                cacheSet(`v4::${targetLang}::${orig}`, val);
+                cacheSet(`v5::${targetLang}::${orig}`, val);
             }
         });
         return NextResponse.json({ translations: out, language: targetLang });

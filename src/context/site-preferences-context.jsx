@@ -9,7 +9,7 @@ import { showAppToast } from '@/components/ui/toast-provider';
 
 const LANG_STORAGE_ID = 'ishan_site_lang_v1';
 const A11Y_STORAGE_ID = 'ishan_site_a11y_v1';
-const TR_CACHE_PREFIX = 'ishan_tr_v4_';
+const TR_CACHE_PREFIX = 'ishan_tr_v5_';
 
 const DEFAULT_A11Y = {
     fontScale: 100, // 85..130 in steps of 5
@@ -319,9 +319,9 @@ export function SitePreferencesProvider({ children }) {
                 if (missing.length === 0) return;
 
                 setIsTranslating(true);
-                const chunks = buildCharBudgetedChunks(missing, 18, 2200);
+                const chunks = buildCharBudgetedChunks(missing, 8, 900);
                 let cursor = 0;
-                const CONCURRENCY = 3;
+                const CONCURRENCY = 5;
 
                 const worker = async () => {
                     while (!cancelled) {
@@ -480,6 +480,7 @@ export function SitePreferencesProvider({ children }) {
                     role="status"
                     aria-live="polite"
                     data-no-translate
+                    data-translating="true"
                     className="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-[85] inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0b1019]/95 border border-teal-500/40 text-xs font-medium text-teal-200 shadow-[0_12px_32px_rgba(0,0,0,0.75)] backdrop-blur-md"
                 >
                     <Loader2 size={13} className="text-teal-400 animate-spin shrink-0" aria-hidden="true" />
