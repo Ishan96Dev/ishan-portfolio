@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Download, Github, Linkedin, Mail } from 'lucide-react';
 import { TextScramble } from './ui/text-scramble';
 import { SparklesText } from './ui/sparkles-text';
-import profileImg from '@/assets/profile.jpg';
+import profileImg from '@/assets/profile1.jpeg';
 import { resumeData } from '@/data/resume';
 
 const SOCIAL_ICON_MAP = { GitHub: Github, LinkedIn: Linkedin, Email: Mail };
@@ -66,7 +66,7 @@ export function HeroSection() {
                         {/* WCAG 1.3.1 — single h1 for the page; id used by aria-labelledby on section */}
                         <h1
                             id="hero-name"
-                            className="text-5xl md:text-7xl lg:text-8xl font-bold tracking-tighter leading-[0.9]"
+                            className="text-4xl sm:text-5xl md:text-6xl xl:text-7xl font-bold tracking-tighter leading-[0.95]"
                         >
                             <div className="overflow-hidden">
                                 <motion.div
@@ -95,11 +95,14 @@ export function HeroSection() {
                         <motion.div
                             {...fadeIn}
                             transition={{ delay: shouldReduceMotion ? 0 : 0.4 }}
-                            className="text-xl text-muted-foreground max-w-lg mt-4"
+                            className="text-lg md:text-xl text-muted-foreground max-w-2xl mt-4 space-y-2"
                         >
-                            <SparklesText text={resumeData.title} />
-                            <br />
-                            <span className="text-base opacity-80">{resumeData.subtitle}</span>
+                            <div>
+                                <SparklesText text={resumeData.title} />
+                            </div>
+                            <p className="text-sm md:text-base opacity-85 leading-relaxed">
+                                {resumeData.subtitle}
+                            </p>
                         </motion.div>
                     </div>
 
@@ -163,7 +166,7 @@ export function HeroSection() {
                             src={profileImg}
                             alt="Ishan Chakraborty — profile photo"
                             fill
-                            className="object-cover transition-transform duration-700 group-hover:scale-105 grayscale hover:grayscale-0"
+                            className="object-cover object-top transition-transform duration-700 group-hover:scale-105"
                             sizes="(max-width: 768px) 100vw, 448px"
                             priority
                         />

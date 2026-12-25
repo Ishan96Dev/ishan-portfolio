@@ -11,6 +11,7 @@ import projectMcpImageGen from "@/assets/project-mcp-image-gen.webp";
 import projectYesBill from "@/assets/project-yesbill.webp";
 import projectHeliosConnect from "@/assets/project-heliosconnect.webp";
 import projectRelayNest from "@/assets/project-relaynest.webp";
+import projectCreatorNexus from "@/assets/project-creator-nexus.webp";
 import projectResumeBuilderWin from "@/assets/project-resume-builder-win.webp";
 import projectResumeBuilder from "@/assets/project-resume-builder.webp";
 import katonicLogo from "@/assets/logos/katonic-logo.png";
@@ -19,8 +20,8 @@ import mseiLogo from "@/assets/logos/msei-logo.svg";
 
 export const resumeData = {
     name: "Ishan Chakraborty",
-    title: "QA Engineer & AI/ML Developer | Python Backend Developer",
-    subtitle: "AI/ML Testing Specialist | RAG & Agentic AI Enthusiast | Full Stack Developer",
+    title: "AI/ML, Frontend & Backend Engineer | AI/ML & FinTech Specialist | QA Engineer",
+    subtitle: "Full Stack Developer (Next.js, Python, Node.js) | RAG & Agentic AI Engineer | AI/ML Testing Specialist",
     email: "ishanchakraborty2496@gmail.com",
     emailAlt: "ishanrock1234@gmail.com",
     phone: "+91 7021133070",
@@ -42,15 +43,42 @@ export const resumeData = {
             icon: Mail
         }
     ],
-    summary: "Results-driven QA Engineer, AI/ML Developer & Python Backend Developer with 4+ years of experience. Specialized in building and testing AI/ML systems — from developing RAG pipelines, Agentic AI workflows, and NLP applications to validating LLM models and Generative AI platforms. Hands-on expertise across all major AI providers: OpenAI (GPT, DALL-E, Whisper, TTS), Google Gemini (Pro, Flash, Embedding), and Anthropic Claude. Skilled in embedding models, RAG architectures, Text-to-Speech, Speech-to-Text, and image generation models. Proficient in Python backend development (FastAPI, Flask), frontend technologies (React.js, Next.js), and CI/CD pipelines.",
+    summary: "Results-driven AI/ML, Frontend & Backend Engineer, FinTech Specialist, and QA Engineer with 4+ years of experience. Specialized in building full-stack enterprise applications (Next.js, Python, Node.js, C#, MS SQL Server), real-time stock exchange platforms, RAG pipelines, Agentic AI workflows, and NLP systems — alongside rigorous AI/ML testing, automation frameworks, and VAPT cybersecurity remediation. Hands-on expertise across major AI providers including OpenAI (GPT, DALL-E, Whisper, TTS), Google Gemini, Anthropic Claude, and NVIDIA Build, plus Linux server administration and CI/CD engineering.",
     experience: [
         {
             company: "Metropolitan Stock Exchange of India (MSE)",
+            location: "Mumbai",
             logo: mseiLogo,
             role: "Sr. Executive (Technology)",
-            period: "June 2026 – Present",
-            description: "Serving as a full-stack developer building and maintaining exchange technology platforms. Developing backend services and RESTful APIs using Node.js and Python, and building both responsive frontend interfaces and robust backend systems with Next.js. Maintaining the official MSE website and contributing to internal MSE development app projects. Managing source code workflows via GitHub and GitLab, administering Linux servers, and handling MS SQL database operations to support trading and market data systems.",
-            tags: ["Node.js", "Next.js", "Python", "GitHub", "GitLab", "Linux", "MS SQL", "Backend", "Frontend"]
+            period: "June 12, 2026 – Present",
+            description: "Leading full-stack engineering, internal exchange applications, market data dashboards, desktop automation tooling, and VAPT cybersecurity remediation across Metropolitan Stock Exchange (MSE) technology platforms.",
+            highlights: [
+                {
+                    label: "MDash Application (Internal MSE Dashboard)",
+                    detail: "Developed and deployed MDash, an internal MSE dashboard application built with Next.js (frontend) and Node.js + Python (backend) connected to live market feeds and MS SQL Server. Features include trade-related analytics, live stock and market data dashboards, cross-exchange comparison dashboards against peer exchanges, File Explorer CMS, Circular File Explorer, Audit Trails, role-based User Management, and MDash Copilot (a custom non-AI, code-driven copilot for operational queries and workflow guidance)."
+                },
+                {
+                    label: "Website Support (Developer)",
+                    detail: "Providing dedicated full-stack developer support, enhancements, bug fixes, and maintenance for the official Metropolitan Stock Exchange (MSE) website built with Next.js, Node.js, and Python."
+                },
+                {
+                    label: "Inspection App (Bulk & Block Deals)",
+                    detail: "Built and supported the internal Inspection Application managing Bulk Deal and Block Deal workflows, data processing, and operational/compliance verification."
+                },
+                {
+                    label: "Internal Applications & Standalone Desktop Tools (.exe)",
+                    detail: "Engineered internal enterprise applications and standalone Windows executable (.exe) automation utilities (Big CSV Splitter, PDF Tool, Mail Checker, and Max Finder) developed using C#, Python, and Node.js to accelerate large-file processing and team operations."
+                },
+                {
+                    label: "Ticker Support, VAPT & Cybersecurity Findings",
+                    detail: "Providing continuous support and feature enhancements for the MSE Live Market Ticker application while actively remediating VAPT (Vulnerability Assessment & Penetration Testing) and cybersecurity audit findings across exchange web applications and services."
+                },
+                {
+                    label: "Backend Services, Infrastructure & Source Control",
+                    detail: "Developing RESTful backend APIs (Node.js, Python), administering Linux servers, managing MS SQL database operations, and maintaining structured GitHub and GitLab workflows with code reviews."
+                }
+            ],
+            tags: ["Next.js", "Node.js", "Python", "C#", "MS SQL Server", "Linux", "VAPT & Cybersecurity", "FinTech", "REST API", "Desktop Tools (.exe)", "GitHub", "GitLab"]
         },
         {
             company: "Metropolitan Stock Exchange of India (MSEI)",
@@ -99,9 +127,17 @@ export const resumeData = {
     ],
     projects: [
         {
+            title: "Creator Nexus Studio – Dual YouTube & Instagram Hub",
+            description: "Open-source dual YouTube & Instagram creator portfolio studio built with Next.js 15, React 19 & Express TypeScript. Features real-time SSE sync, 1080p HD custom players, collaborator Reels, live comments with real avatars, Recharts analytics & insights, platform-isolated Nexus AI, and Remotion launch videos.",
+            tech: ["Next.js 15", "React 19", "Express", "TypeScript", "Tailwind CSS", "Recharts", "Nexus AI", "Remotion"],
+            link: "https://github.com/Ishan96Dev/creator-nexus-studio",
+            appLink: "https://creator-nexus-studio.vercel.app",
+            image: projectCreatorNexus
+        },
+        {
             title: "RelayNest – Telegram Bot & AI Workflow Platform",
-            description: "Multi-tenant no-code Telegram bot builder, visual React Flow automation studio, and RAG Knowledge Base platform. Features two-way BotFather sync, autonomous 24/7 AI agents, scoped API keys with in-app Swagger UI, Razorpay billing, and Cloudflare Workers edge deployment.",
-            tech: ["Next.js 15", "TypeScript", "Supabase", "Telegram API", "React Flow", "Milvus RAG", "Cloudflare Workers"],
+            description: "Multi-tenant no-code Telegram bot builder, visual React Flow automation studio, and RAG Knowledge Base platform. Connects OpenAI, Google Gemini, and NVIDIA Build models with autonomous 24/7 AI agents, two-way BotFather sync, scoped API keys with Swagger UI, Razorpay INR/UPI billing, and Cloudflare Workers edge deployment.",
+            tech: ["Next.js 15", "TypeScript", "Supabase", "Telegram API", "React Flow", "Upstash Redis", "Cloudflare Workers"],
             link: "https://github.com/Ishan96Dev/relaynest",
             appLink: "https://relaynest.ishanrock1234.workers.dev",
             image: projectRelayNest
@@ -131,8 +167,8 @@ export const resumeData = {
         },
         {
             title: "YesBill – AI Billing Tracker",
-            description: "Full-stack AI-powered household service billing tracker. Mark YES/NO deliveries, auto-calculate monthly bills, export PDF invoices, and get AI-generated summaries. Built with React, FastAPI, Supabase & GPT — supports OpenAI, Anthropic, and Google AI.",
-            tech: ["React", "FastAPI", "Supabase", "PostgreSQL", "OpenAI GPT", "Python"],
+            description: "Full-stack AI-powered household service billing tracker for milk, tiffin, newspaper, and recurring services. Mark daily deliveries, auto-calculate monthly bills, export PDF invoices via email, and get AI-generated summaries with OpenAI, Anthropic, and Google AI.",
+            tech: ["Next.js 14", "FastAPI", "Supabase", "PostgreSQL", "OpenAI GPT", "Python"],
             link: "https://github.com/Ishan96Dev/YesBill",
             appLink: "https://yesbill.vercel.app",
             image: projectYesBill

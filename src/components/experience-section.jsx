@@ -47,7 +47,8 @@ function expKey(exp) {
 
 function ExperienceCard({ exp, index }) {
     const shouldReduceMotion = useReducedMotion();
-    const achievements = ACHIEVEMENTS[expKey(exp)] ?? [];
+    const highlights = exp.highlights ?? [];
+    const achievements = highlights.length > 0 ? [] : (ACHIEVEMENTS[expKey(exp)] ?? []);
 
     return (
         <motion.div
@@ -103,7 +104,10 @@ function ExperienceCard({ exp, index }) {
 
                             <div>
                                 <h3 className="text-lg md:text-xl font-bold text-neutral-100">{exp.role}</h3>
-                                <p className="text-sm text-neutral-400 font-medium mt-0.5">{exp.company}</p>
+                                <p className="text-sm text-neutral-400 font-medium mt-0.5">
+                                    {exp.company}
+                                    {exp.location ? ` | ${exp.location}` : ''}
+                                </p>
                             </div>
                         </div>
 
@@ -116,13 +120,22 @@ function ExperienceCard({ exp, index }) {
                     {/* Description */}
                     <p className="text-neutral-400 text-sm leading-relaxed mb-5">{exp.description}</p>
 
-                    {/* Achievements */}
-                    {achievements.length > 0 && (
+                    {/* Achievements / Highlights */}
+                    {(highlights.length > 0 || achievements.length > 0) && (
                         <div className="mb-5">
                             <h4 className="text-xs font-semibold text-neutral-500 uppercase tracking-wider mb-3">
                                 Key Contributions
                             </h4>
-                            <ul className="space-y-2" aria-label={`Key contributions at ${exp.company}`}>
+                            <ul className="space-y-2.5" aria-label={`Key contributions at ${exp.company}`}>
+                                {highlights.map((item, i) => (
+                                    <li key={i} className="flex items-start gap-2.5 text-sm text-neutral-400 leading-relaxed">
+                                        <span className="mt-2 w-1.5 h-1.5 rounded-full bg-teal-500 flex-shrink-0" aria-hidden="true" />
+                                        <span>
+                                            <strong className="text-neutral-200 font-semibold">{item.label}:</strong>{' '}
+                                            {item.detail}
+                                        </span>
+                                    </li>
+                                ))}
                                 {achievements.map((item, i) => (
                                     <li key={i} className="flex items-start gap-2 text-sm text-neutral-400">
                                         <span className="mt-1.5 w-1 h-1 rounded-full bg-teal-500 flex-shrink-0" aria-hidden="true" />

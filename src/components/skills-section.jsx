@@ -20,6 +20,8 @@ const SKILL_CATEGORIES = [
             { name: 'FastAPI',  level: 'Expert'        },
             { name: 'Flask',    level: 'Advanced'      },
             { name: 'Node.js',  level: 'Advanced'      },
+            { name: 'Express',  level: 'Advanced'      },
+            { name: 'C# (.exe)', level: 'Intermediate' },
         ],
     },
     {
@@ -31,7 +33,9 @@ const SKILL_CATEGORIES = [
         skills: [
             { name: 'React.js',    level: 'Advanced' },
             { name: 'Next.js',     level: 'Advanced' },
+            { name: 'TypeScript',  level: 'Advanced' },
             { name: 'JavaScript',  level: 'Advanced' },
+            { name: 'Tailwind CSS', level: 'Advanced' },
             { name: 'HTML/CSS',    level: 'Advanced' },
         ],
     },
@@ -79,10 +83,12 @@ const SKILL_CATEGORIES = [
         color: 'rose',
         description: 'Test automation frameworks & performance testing',
         skills: [
-            { name: 'Robot Framework', level: 'Expert'   },
-            { name: 'Selenium',        level: 'Expert'   },
-            { name: 'Playwright',      level: 'Advanced' },
-            { name: 'Locust / JMeter', level: 'Advanced' },
+            { name: 'Robot Framework',      level: 'Expert'   },
+            { name: 'Selenium',             level: 'Expert'   },
+            { name: 'Playwright',           level: 'Advanced' },
+            { name: 'Locust / JMeter',      level: 'Advanced' },
+            { name: 'AI/ML & LLM Testing',  level: 'Expert'   },
+            { name: 'VAPT Remediation',     level: 'Advanced' },
         ],
     },
     {

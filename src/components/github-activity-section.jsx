@@ -5,17 +5,26 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Github, Star, GitFork, Code2, BookOpen, Activity, Flame } from 'lucide-react';
 
 const GITHUB_USERNAME = 'Ishan96Dev';
-const CACHE_KEY = 'ishan_gh_activity_cache_v1';
+const CACHE_KEY = 'ishan_gh_activity_cache_v2';
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes fresh client cache
 
 // Snapshot fallback used only if both /api/github and direct GitHub API are rate-limited
 const FALLBACK_PROFILE = {
-    public_repos: 16,
+    public_repos: 17,
     followers: 4,
     following: 4,
 };
 
 const FALLBACK_REPOS = [
+    {
+        id: 100,
+        name: 'creator-nexus-studio',
+        html_url: 'https://github.com/Ishan96Dev/creator-nexus-studio',
+        description: 'Open-source dual YouTube & Instagram creator portfolio studio built with Next.js 15 & Express TypeScript — featuring real-time SSE sync, 1080p HD custom players, collaborator Reels, live comments with real avatars, Recharts insights, platform-isolated Nexus AI & Remotion launch videos.',
+        language: 'TypeScript',
+        stargazers_count: 1,
+        forks_count: 0,
+    },
     {
         id: 1,
         name: 'relaynest',

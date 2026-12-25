@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import {
     Cpu, Layers, Braces, TrendingUp,
     Server, Globe, Brain, Database, TestTube2,
-    Container, GitBranch, Sparkles, BookOpen,
+    Container, Sparkles, BookOpen,
     Award,
 } from 'lucide-react';
 import { resumeData } from '@/data/resume';
@@ -12,21 +12,21 @@ import { resumeData } from '@/data/resume';
 // ─── Stat cards ──────────────────────────────────────────────────────────────
 const STATS = [
     { label: 'Industry Experience', value: '4+', unit: 'Years', icon: TrendingUp, color: 'from-teal-500/20 to-teal-500/5', border: 'border-teal-500/30', text: 'text-teal-400' },
-    { label: 'Featured Projects',   value: '10+', unit: 'Built',  icon: Layers,     color: 'from-blue-500/20 to-blue-500/5',  border: 'border-blue-500/30',  text: 'text-blue-400'  },
-    { label: 'Technical Domains',   value: '5+',  unit: 'Areas',  icon: Cpu,        color: 'from-purple-500/20 to-purple-500/5', border: 'border-purple-500/30', text: 'text-purple-400' },
-    { label: 'Core Technologies',   value: '20+', unit: 'Tools',  icon: Braces,     color: 'from-orange-500/20 to-orange-500/5', border: 'border-orange-500/30', text: 'text-orange-400' },
+    { label: 'Featured Projects',   value: '15+', unit: 'Built',  icon: Layers,     color: 'from-blue-500/20 to-blue-500/5',  border: 'border-blue-500/30',  text: 'text-blue-400'  },
+    { label: 'Technical Domains',   value: '6+',  unit: 'Areas',  icon: Cpu,        color: 'from-purple-500/20 to-purple-500/5', border: 'border-purple-500/30', text: 'text-purple-400' },
+    { label: 'Core Technologies',   value: '25+', unit: 'Tools',  icon: Braces,     color: 'from-orange-500/20 to-orange-500/5', border: 'border-orange-500/30', text: 'text-orange-400' },
 ];
 
 // ─── Professional focus areas ─────────────────────────────────────────────────
 const FOCUS_AREAS = [
-    { label: 'Backend Engineering',  icon: Server },
-    { label: 'AI/ML Development',    icon: Brain },
-    { label: 'Generative AI',        icon: Sparkles },
-    { label: 'RAG Architecture',     icon: Database },
-    { label: 'API Development',      icon: Globe },
-    { label: 'CI/CD Automation',     icon: GitBranch },
-    { label: 'Cloud & DevOps',       icon: Container },
-    { label: 'QA Automation',        icon: TestTube2 },
+    { label: 'Full Stack Engineering', icon: Globe },
+    { label: 'Backend Engineering',    icon: Server },
+    { label: 'FinTech & Markets',      icon: TrendingUp },
+    { label: 'AI/ML Development',      icon: Brain },
+    { label: 'RAG & Agentic AI',       icon: Database },
+    { label: 'Generative AI',          icon: Sparkles },
+    { label: 'CI/CD & DevOps',         icon: Container },
+    { label: 'QA & AI/ML Testing',     icon: TestTube2 },
 ];
 
 export function AboutSection() {

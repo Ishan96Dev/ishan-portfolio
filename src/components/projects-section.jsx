@@ -14,6 +14,7 @@ const LIVE_DEMOS = {
 
 // Featured projects displayed in the primary grid (3 rows × 3 columns)
 const FEATURED_IDS = [
+    'Creator Nexus Studio – Dual YouTube & Instagram Hub',
     'RelayNest – Telegram Bot & AI Workflow Platform',
     'Dynamic Resume Builder (Windows Desktop)',
     'Dynamic Resume Builder',
@@ -22,7 +23,6 @@ const FEATURED_IDS = [
     'Document Knowledge Retrieval',
     'DocForge Web-to-PDF',
     'SentimentScope NLP Analyzer',
-    'HeliosConnect – AI Networking Agent',
 ];
 
 // ─── Single project card ──────────────────────────────────────────────────────
