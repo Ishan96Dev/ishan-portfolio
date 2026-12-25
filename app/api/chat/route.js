@@ -25,7 +25,7 @@ const DEFAULT_MODEL = process.env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash';
 const FALLBACK_MODEL = process.env.NVIDIA_FALLBACK_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b';
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 3;
-const PRIMARY_CONNECT_TIMEOUT_MS = 10000;
+const PRIMARY_CONNECT_TIMEOUT_MS = 6000;
 const STREAM_TOTAL_TIMEOUT_MS = 35000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -38,7 +38,17 @@ function sseFrame(obj) {
  * Streams `reasoning_content` as `thinking` events, `content` as `token` events,
  * and accumulates any streamed `tool_calls`.
  */
-async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signal, connectTimeoutMs = STREAM_TOTAL_TIMEOUT_MS }) {
+async function callNvidiaStream({
+    apiKey,
+    model,
+    messages,
+    useTools,
+    emit,
+    signal,
+    connectTimeoutMs = STREAM_TOTAL_TIMEOUT_MS,
+    isMultilingual = false,
+    disableThinking = false,
+}) {
     const controller = new AbortController();
     let connectTimer = setTimeout(() => controller.abort(new Error('Upstream connect timeout')), connectTimeoutMs);
     const totalTimer = setTimeout(() => controller.abort(new Error('Upstream total timeout')), STREAM_TOTAL_TIMEOUT_MS);
@@ -56,15 +66,19 @@ async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signa
     try {
         const payload = {
             model,
-            max_tokens: 1792,
+            max_tokens: isMultilingual ? 2400 : 1792,
             stream: true,
             stream_options: { include_usage: true },
-            temperature: 0.5,
-            top_p: 1,
-            frequency_penalty: 0,
+            temperature: isMultilingual ? 0.35 : 0.5,
+            top_p: 0.95,
+            frequency_penalty: isMultilingual ? 0.25 : 0.1,
             presence_penalty: 0,
             messages,
         };
+
+        if (disableThinking) {
+            payload.chat_template_kwargs = { enable_thinking: false };
+        }
 
         if (useTools) {
             payload.tools = CHAT_TOOLS;
@@ -436,6 +450,7 @@ export async function POST(request) {
 
                     let activeModel = DEFAULT_MODEL;
                     let completed = false;
+                    const isMultilingual = effectiveLanguage !== 'en';
 
                     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
                         if (round > 0 && loggedReasoning.length > 0 && !loggedReasoning.endsWith('\n')) {
@@ -450,6 +465,7 @@ export async function POST(request) {
                                 useTools: round < MAX_TOOL_ROUNDS,
                                 emit,
                                 signal: request.signal,
+                                isMultilingual,
                                 connectTimeoutMs:
                                     round === 0 && FALLBACK_MODEL && activeModel !== FALLBACK_MODEL
                                         ? PRIMARY_CONNECT_TIMEOUT_MS
@@ -469,6 +485,7 @@ export async function POST(request) {
                                     useTools: true,
                                     emit,
                                     signal: request.signal,
+                                    isMultilingual,
                                     connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
                                 });
                             } else {
@@ -485,6 +502,27 @@ export async function POST(request) {
                         }
 
                         if (!result.toolCalls || result.toolCalls.length === 0) {
+                            // Auto-recover if model spent all tokens inside reasoning_content without emitting content
+                            if (!result.content || !result.content.trim()) {
+                                const recovery = await callNvidiaStream({
+                                    apiKey,
+                                    model: activeModel,
+                                    messages: conversation,
+                                    useTools: false,
+                                    emit,
+                                    signal: request.signal,
+                                    isMultilingual,
+                                    disableThinking: true,
+                                    connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
+                                });
+                                if (recovery?.usage) {
+                                    aggUsage.promptTokens += recovery.usage.promptTokens || 0;
+                                    aggUsage.completionTokens += recovery.usage.completionTokens || 0;
+                                    aggUsage.reasoningTokens += recovery.usage.reasoningTokens || 0;
+                                    aggUsage.totalTokens += recovery.usage.totalTokens || 0;
+                                    aggUsage.exactRounds += 1;
+                                }
+                            }
                             completed = true;
                             break;
                         }
