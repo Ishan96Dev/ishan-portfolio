@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getClientIp, checkRateLimit, validateOrigin, sanitizeText } from '@/lib/chat-security';
+import { getClientIp, validateOrigin, sanitizeText } from '@/lib/chat-security';
 import { normalizeLanguageCode, getLanguageMeta } from '@/lib/languages';
 import { FAST_CHAT_MODEL, DEFAULT_CHAT_MODEL } from '@/lib/chat-models';
 
@@ -7,12 +7,39 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-const MAX_ITEMS = 40;
-const MAX_CACHE_ENTRIES = 1500;
+const MAX_ITEMS = 35;
+const MAX_CACHE_ENTRIES = 3500;
+const TR_RATE_PER_MINUTE = 120;
+const TR_RATE_PER_DAY = 900;
 
 /** @type {Map<string, string>} */
 const trCache = globalThis.__ishanSiteTrCache || new Map();
 globalThis.__ishanSiteTrCache = trCache;
+
+/** @type {Map<string, { minute: number[], day: number[] }>} */
+const trRateBuckets = globalThis.__ishanTrRateBuckets || new Map();
+globalThis.__ishanTrRateBuckets = trRateBuckets;
+
+function checkTranslateRateLimit(ip) {
+    const now = Date.now();
+    const minAgo = now - 60 * 1000;
+    const dayAgo = now - 24 * 60 * 60 * 1000;
+    const entry = trRateBuckets.get(ip) || { minute: [], day: [] };
+    entry.minute = entry.minute.filter((t) => t > minAgo);
+    entry.day = entry.day.filter((t) => t > dayAgo);
+    if (entry.minute.length >= TR_RATE_PER_MINUTE || entry.day.length >= TR_RATE_PER_DAY) {
+        trRateBuckets.set(ip, entry);
+        return false;
+    }
+    entry.minute.push(now);
+    entry.day.push(now);
+    if (!trRateBuckets.has(ip) && trRateBuckets.size >= 1000) {
+        const oldest = trRateBuckets.keys().next().value;
+        if (oldest) trRateBuckets.delete(oldest);
+    }
+    trRateBuckets.set(ip, entry);
+    return true;
+}
 
 function cacheSet(key, val) {
     if (trCache.size >= MAX_CACHE_ENTRIES) {
@@ -47,8 +74,7 @@ export async function POST(request) {
     }
 
     const ip = getClientIp(request);
-    const limit = checkRateLimit(`tr:${ip}`);
-    if (!limit.allowed) {
+    if (!checkTranslateRateLimit(ip)) {
         return NextResponse.json({ error: 'Translation rate limit reached.' }, { status: 429 });
     }
 
@@ -61,7 +87,7 @@ export async function POST(request) {
 
     const targetLang = normalizeLanguageCode(body?.language || 'en');
     const rawTexts = Array.isArray(body?.texts) ? body.texts : [];
-    const texts = [...new Set(rawTexts.map((t) => sanitizeText(String(t || ''), 600)).filter(Boolean))].slice(
+    const texts = [...new Set(rawTexts.map((t) => sanitizeText(String(t || ''), 4000)).filter(Boolean))].slice(
         0,
         MAX_ITEMS
     );
@@ -73,7 +99,7 @@ export async function POST(request) {
     const out = {};
     const missing = [];
     for (const item of texts) {
-        const hit = trCache.get(`v2::${targetLang}::${item}`);
+        const hit = trCache.get(`v4::${targetLang}::${item}`);
         if (hit) {
             out[item] = hit;
         } else {
@@ -92,14 +118,17 @@ export async function POST(request) {
     }
 
     const langMeta = getLanguageMeta(targetLang);
-    const systemPrompt = `You are a professional website translator. Translate EVERY English string (including single words, short labels, headings, descriptions, and placeholders) in the input JSON array into natural, fluent ${langMeta.name} (${langMeta.nativeLabel}) using authentic ${langMeta.script} Unicode script.
-Rules:
-1. Return ONLY a valid JSON array of strings with the EXACT SAME LENGTH and order as the input array.
-2. Transliterate personal names, city/country names, and human titles into authentic ${langMeta.script} script (for example: "Ishan Chakraborty" -> native ${langMeta.script} transliteration, "Mumbai" -> native ${langMeta.script}, "India" -> native ${langMeta.script}, "Years", "Built", "Areas", "Tools", "Expert", "Advanced", "Intermediate", "Beginner", "Present", "Education", "Certifications", "Interests", "Backend", "Frontend", "Database" -> natural ${langMeta.name} words).
-3. Keep ONLY pure programming languages, code/framework tokens, URLs, emails, and version codes in Latin script (Next.js, React, Python, Node.js, FastAPI, TypeScript, JavaScript, MS SQL, PostgreSQL, Docker, RAG, MCP, VAPT, API, GitHub, LinkedIn, WCAG 2.1 AA, GIGW 3.0).
-4. Never romanize ${langMeta.name} — always write fluent ${langMeta.script} Unicode script.`;
+    const systemPrompt = `You are a native expert translator for ${langMeta.name} (${langMeta.nativeLabel}).
+Translate AND phonetically transliterate EVERY single English word, phrase, sentence, paragraph, name, brand, company, and technical acronym in the input JSON array into natural, fluent ${langMeta.name} written STRICTLY in ${langMeta.script} Unicode script.
 
-    const tryModel = async (modelId) => {
+MANDATORY RULES:
+1. Output ONLY a valid JSON array of strings with the EXACT SAME LENGTH and order as the input array. No markdown code fences, no commentary.
+2. ZERO English/Latin words are allowed in the translated output — transliterate EVERY tech term and proper noun into ${langMeta.script} script:
+   - "Ishan Chakraborty", "Ishan AI", "AI/ML", "FinTech", "RAG", "QA", "DevOps", "MSE", "MDash", "Next.js", "React", "Python", "Node.js", "FastAPI", "Docker", "PostgreSQL", "MS SQL", "GitHub", "LinkedIn", "VAPT", "Streamlit", "Katonic.ai", "Sectona", "GIGW 3.0", "WCAG 2.1 AA" MUST ALL be written in ${langMeta.script} script (never leave "AI/ML", "RAG", "DevOps", "QA", "Next.js", "Python", etc. in Latin English letters!).
+   - Keep ONLY literal URLs (https://...), email addresses (name@domain.com), and numbers/punctuation unchanged.
+3. Translate full long paragraphs completely and accurately without truncating or skipping any sentence.`;
+
+    const callBatchModel = async (items, modelId) => {
         const res = await fetch(NVIDIA_URL, {
             method: 'POST',
             headers: {
@@ -108,35 +137,51 @@ Rules:
             },
             body: JSON.stringify({
                 model: modelId,
-                max_tokens: 2400,
-                temperature: 0.2,
+                max_tokens: 4096,
+                temperature: 0.15,
                 stream: false,
                 chat_template_kwargs: { enable_thinking: false },
                 messages: [
                     { role: 'system', content: systemPrompt },
-                    { role: 'user', content: JSON.stringify(missing) },
+                    { role: 'user', content: JSON.stringify(items) },
                 ],
             }),
-            signal: AbortSignal.timeout(14000),
+            signal: AbortSignal.timeout(22000),
         });
         if (!res.ok) return null;
         const json = await res.json();
-        return parseJsonArray(json?.choices?.[0]?.message?.content || '', missing.length);
+        return parseJsonArray(json?.choices?.[0]?.message?.content || '', items.length);
+    };
+
+    const translateWithRecovery = async (items) => {
+        if (!items.length) return [];
+        let arr = await callBatchModel(items, FAST_CHAT_MODEL);
+        if (!arr) {
+            arr = await callBatchModel(items, DEFAULT_CHAT_MODEL);
+        }
+        if (arr) return arr;
+
+        if (items.length > 1) {
+            const mid = Math.ceil(items.length / 2);
+            const [left, right] = await Promise.all([
+                translateWithRecovery(items.slice(0, mid)),
+                translateWithRecovery(items.slice(mid)),
+            ]);
+            return [...left, ...right];
+        }
+        return items;
     };
 
     try {
-        let translated = await tryModel(FAST_CHAT_MODEL);
-        if (!translated) {
-            translated = await tryModel(DEFAULT_CHAT_MODEL);
-        }
-        if (translated) {
-            missing.forEach((orig, idx) => {
-                const val = translated[idx] || orig;
-                out[orig] = val;
-                cacheSet(`v2::${targetLang}::${orig}`, val);
-            });
-            return NextResponse.json({ translations: out, language: targetLang });
-        }
+        const translated = await translateWithRecovery(missing);
+        missing.forEach((orig, idx) => {
+            const val = translated[idx] || orig;
+            out[orig] = val;
+            if (val && val !== orig) {
+                cacheSet(`v4::${targetLang}::${orig}`, val);
+            }
+        });
+        return NextResponse.json({ translations: out, language: targetLang });
     } catch {
         /* graceful fallback below */
     }

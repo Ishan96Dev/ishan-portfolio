@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Github, Star, GitFork, Code2, BookOpen, Activity, Flame } from 'lucide-react';
 import { CustomPagination } from '@/components/ui/custom-pagination';
+import { GitHubActivitySkeleton } from '@/components/ui/skeleton';
 import { useSitePreferences } from '@/context/site-preferences-context';
 
 const GITHUB_USERNAME = 'Ishan96Dev';
@@ -443,14 +444,7 @@ export function GitHubActivitySection() {
                     </p>
                 </motion.div>
 
-                {loading && (
-                    <div className="text-center py-16" aria-live="polite" aria-label="Loading GitHub data">
-                        <div className="inline-flex items-center gap-2 text-neutral-500 text-sm">
-                            <span className="w-2 h-2 rounded-full bg-primary motion-safe:animate-ping" aria-hidden="true" />
-                            Loading activity…
-                        </div>
-                    </div>
-                )}
+                {loading && <GitHubActivitySkeleton />}
 
                 {error && (
                     <div

@@ -1,12 +1,15 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
 import { getLanguageMeta, normalizeLanguageCode } from '@/lib/languages';
 import { getTranslation } from '@/data/translations';
+import { showAppToast } from '@/components/ui/toast-provider';
 
 const LANG_STORAGE_ID = 'ishan_site_lang_v1';
 const A11Y_STORAGE_ID = 'ishan_site_a11y_v1';
-const TR_CACHE_PREFIX = 'ishan_tr_v2_';
+const TR_CACHE_PREFIX = 'ishan_tr_v4_';
 
 const DEFAULT_A11Y = {
     fontScale: 100, // 85..130 in steps of 5
@@ -73,49 +76,30 @@ function readLangCache(code) {
 
 function saveLangCache(code, map) {
     try {
-        // Cap stored entries to keep localStorage lightweight
-        const entries = Object.entries(map).slice(-500);
+        const entries = Object.entries(map).slice(-900);
         window.localStorage.setItem(`${TR_CACHE_PREFIX}${code}`, JSON.stringify(Object.fromEntries(entries)));
     } catch {
         /* ignore quota */
     }
 }
 
-const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'PRE', 'SVG', 'NOSCRIPT', 'INPUT', 'TEXTAREA', 'OPTION']);
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'PRE', 'NOSCRIPT', 'INPUT', 'TEXTAREA', 'OPTION']);
 const NON_TRANSLATABLE_RE =
-    /^([\d\s.,:+%–—\-/|@#()[\]•·]+|https?:\/\/\S+|\S+@\S+\.\S+|#[a-z0-9_-]+|\/[a-z0-9/_-]*|IC\.)$/i;
-const KEEP_TECH_TOKENS = new Set([
-    'next.js', 'react', 'react.js', 'python', 'fastapi', 'flask', 'node.js', 'express',
-    'typescript', 'javascript', 'tailwind css', 'html/css', 'docker', 'postgresql',
-    'ms sql', 'mongodb', 'supabase', 'milvus', 'chromadb', 'langchain', 'llamaindex',
-    'crewai', 'selenium', 'playwright', 'postman', 'vs code', 'git', 'github', 'gitlab',
-    'linux', 'rust', 'mcp', 'rag', 'ai/ml', 'ci/cd', 'vapt', 'api', 'pdf', 'http', 'json',
-    'sql', 'csv', 'c# (.exe)', 'gpt-4', 'openai gpt', 'claude', 'huggingface', 'google gemini',
-    'nlp / nlu', 'locust / jmeter', 'linux rhel', 'linux ubuntu', 'gigw 3.0', 'wcag 2.1 aa',
-    'mse', 'msei', 'mdash', 'yesbill', 'relaynest', 'docforge', 'sectona', 'katonic.ai',
-    'streamlit', 'scikit-learn', 'vercel', 'cloudflare', 'nvidia nim', 'pywebview',
-    'mseindia.com', 'katonic.ai', 'sectona.com',
-]);
+    /^([\d\s.,:+%–—\-/|@#()[\]•·©]+|https?:\/\/\S+|\S+@\S+\.\S+|#[a-z0-9_-]+|\/[a-z0-9/_-]*|IC\.)$/i;
 
+/**
+ * Translate ALL visible English text (including AI/ML, FinTech, MSE, Ishan AI, single words,
+ * and long legal/bio paragraphs up to 4000 chars) — skipping ONLY URLs, emails, paths, and numbers.
+ */
 function shouldTranslateText(str) {
     const trimmed = str.trim();
-    if (trimmed.length < 2 || trimmed.length > 550) return false;
+    if (trimmed.length < 2 || trimmed.length > 4000) return false;
     if (NON_TRANSLATABLE_RE.test(trimmed)) return false;
     // Must contain at least 2 ASCII Latin letters (skip already-translated Indic/Urdu nodes!)
     if (!/[A-Za-z]{2,}/.test(trimmed)) return false;
-    // Skip pure programming / framework / brand-domain identifiers only
-    if (KEEP_TECH_TOKENS.has(trimmed.toLowerCase())) return false;
-    // Skip domain-like tokens (foo.com, bar.vercel.app)
+    // Preserve pure domain URLs (e.g., mseindia.com, katonic.ai)
     if (!trimmed.includes(' ') && /^[a-z0-9-]+\.[a-z]{2,}(\.[a-z]{2,})?$/i.test(trimmed)) return false;
-    // Skip repo slug tokens (e.g., creator-nexus-studio, my_repo_name)
-    if (!trimmed.includes(' ') && /[-_]/.test(trimmed) && /^[a-z0-9._-]+$/i.test(trimmed)) return false;
     return true;
-}
-
-function collectPlaceholderFields() {
-    if (typeof document === 'undefined') return [];
-    const fields = Array.from(document.querySelectorAll('main input[placeholder], main textarea[placeholder]'));
-    return fields.filter((el) => !el.closest('[data-no-translate]'));
 }
 
 function collectTranslatableNodes() {
@@ -127,8 +111,13 @@ function collectTranslatableNodes() {
             acceptNode(node) {
                 const parent = node.parentElement;
                 if (!parent) return NodeFilter.FILTER_REJECT;
-                if (SKIP_TAGS.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
-                if (parent.closest('[data-no-translate], code, pre, svg')) return NodeFilter.FILTER_REJECT;
+                const tag = parent.tagName.toUpperCase();
+                if (SKIP_TAGS.has(tag)) return NodeFilter.FILTER_REJECT;
+                if (parent.closest('[data-no-translate], code, pre')) return NodeFilter.FILTER_REJECT;
+                // Inside SVG, allow translating <text>/<tspan> diagram labels only
+                if (parent.closest('svg') && tag !== 'TEXT' && tag !== 'TSPAN') {
+                    return NodeFilter.FILTER_REJECT;
+                }
                 return NodeFilter.FILTER_ACCEPT;
             },
         });
@@ -140,7 +129,36 @@ function collectTranslatableNodes() {
     return nodes;
 }
 
+function collectPlaceholderFields() {
+    if (typeof document === 'undefined') return [];
+    const fields = Array.from(document.querySelectorAll('main input[placeholder], main textarea[placeholder]'));
+    return fields.filter((el) => !el.closest('[data-no-translate]'));
+}
+
+/**
+ * Character-budgeted batcher (max 10 strings OR 1,400 chars per request) so long paragraphs
+ * never overflow LLM output token limits and never drop translations.
+ */
+function buildCharBudgetedChunks(items, maxItems = 10, maxChars = 1400) {
+    const chunks = [];
+    let current = [];
+    let chars = 0;
+
+    for (const text of items) {
+        if (current.length > 0 && (current.length >= maxItems || chars + text.length > maxChars)) {
+            chunks.push(current);
+            current = [];
+            chars = 0;
+        }
+        current.push(text);
+        chars += text.length;
+    }
+    if (current.length > 0) chunks.push(current);
+    return chunks;
+}
+
 export function SitePreferencesProvider({ children }) {
+    const pathname = usePathname();
     const [lang, setLangState] = useState('en');
     const [a11y, setA11y] = useState(DEFAULT_A11Y);
     const [hydrated, setHydrated] = useState(false);
@@ -170,7 +188,6 @@ export function SitePreferencesProvider({ children }) {
         root.lang = meta.code;
         root.dir = meta.dir;
 
-        // Briefly suppress CSS transitions while applying layout-affecting accessibility tweaks
         root.classList.add('a11y-instant');
         root.style.fontSize = a11y.fontScale === 100 ? '' : `${a11y.fontScale}%`;
 
@@ -197,11 +214,10 @@ export function SitePreferencesProvider({ children }) {
         return () => window.clearTimeout(timer);
     }, [lang, a11y, hydrated]);
 
-    // Full-site dynamic prose translator (translates About, Skills, Experience, Projects, Legal, etc.)
+    // Full-site dynamic prose translator across ALL routes (Home + Legal pages + dynamic tabs/pagination)
     useEffect(() => {
         if (typeof window === 'undefined' || !hydrated) return;
-        // Skip /admin data tables/logs so raw analytics telemetry stays intact
-        if (window.location.pathname.startsWith('/admin')) return;
+        if (pathname?.startsWith('/admin') || window.location.pathname.startsWith('/admin')) return;
 
         const restoreOriginals = () => {
             for (const node of translatedNodesRef.current) {
@@ -232,106 +248,132 @@ export function SitePreferencesProvider({ children }) {
         const controller = new AbortController();
         trAbortRef.current = controller;
 
+        let runningPass = false;
+        let queuedRescan = false;
+
         const runTranslationPass = async () => {
-            const nodes = collectTranslatableNodes();
-            const fields = collectPlaceholderFields();
-            const cache = readLangCache(lang);
-            const workItems = [];
-            const placeholderItems = [];
-            const missingSet = new Set();
-
-            for (const node of nodes) {
-                let orig = origTextMapRef.current.get(node);
-                if (orig === undefined) {
-                    orig = node.nodeValue || '';
-                    if (!shouldTranslateText(orig)) continue;
-                    origTextMapRef.current.set(node, orig);
-                }
-                const trimmed = orig.trim();
-                if (!trimmed) continue;
-                const lead = orig.match(/^\s*/)?.[0] || '';
-                const trail = orig.match(/\s*$/)?.[0] || '';
-                workItems.push({ node, orig, trimmed, lead, trail });
-                if (!cache[trimmed]) {
-                    missingSet.add(trimmed);
-                }
+            if (runningPass) {
+                queuedRescan = true;
+                return;
             }
-
-            for (const el of fields) {
-                let orig = origPlaceholderMapRef.current.get(el);
-                if (orig === undefined) {
-                    orig = el.getAttribute('placeholder') || '';
-                    if (!shouldTranslateText(orig)) continue;
-                    origPlaceholderMapRef.current.set(el, orig);
-                }
-                const trimmed = orig.trim();
-                if (!trimmed) continue;
-                placeholderItems.push({ el, trimmed });
-                if (!cache[trimmed]) {
-                    missingSet.add(trimmed);
-                }
-            }
-
-            const applyCache = () => {
-                for (const item of workItems) {
-                    if (cache[item.trimmed] && item.node.isConnected) {
-                        item.node.nodeValue = `${item.lead}${cache[item.trimmed]}${item.trail}`;
-                        translatedNodesRef.current.add(item.node);
-                    }
-                }
-                for (const item of placeholderItems) {
-                    if (cache[item.trimmed] && item.el.isConnected) {
-                        item.el.setAttribute('placeholder', cache[item.trimmed]);
-                        translatedPlaceholdersRef.current.add(item.el);
-                    }
-                }
-            };
-
-            // Apply already-cached items instantaneously (0ms!)
-            applyCache();
-
-            const missing = Array.from(missingSet);
-            if (missing.length === 0) return;
-
-            setIsTranslating(true);
+            runningPass = true;
             try {
-                // Batch in chunks of 32 strings
-                for (let i = 0; i < missing.length; i += 32) {
-                    if (cancelled) return;
-                    const chunk = missing.slice(i, i + 32);
-                    const res = await fetch('/api/translate', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ language: lang, texts: chunk }),
-                        signal: controller.signal,
-                    });
-                    if (!res.ok) continue;
-                    const json = await res.json();
-                    const map = json?.translations || {};
-                    let updated = false;
-                    for (const [k, v] of Object.entries(map)) {
-                        if (v && v !== k) {
-                            cache[k] = v;
-                            updated = true;
+                const nodes = collectTranslatableNodes();
+                const fields = collectPlaceholderFields();
+                const cache = readLangCache(lang);
+                const workItems = [];
+                const placeholderItems = [];
+                const missingSet = new Set();
+
+                for (const node of nodes) {
+                    let orig = origTextMapRef.current.get(node);
+                    if (orig === undefined) {
+                        orig = node.nodeValue || '';
+                        if (!shouldTranslateText(orig)) continue;
+                        origTextMapRef.current.set(node, orig);
+                    }
+                    const trimmed = orig.trim();
+                    if (!trimmed) continue;
+                    const lead = orig.match(/^\s*/)?.[0] || '';
+                    const trail = orig.match(/\s*$/)?.[0] || '';
+                    workItems.push({ node, orig, trimmed, lead, trail });
+                    if (!cache[trimmed]) {
+                        missingSet.add(trimmed);
+                    }
+                }
+
+                for (const el of fields) {
+                    let orig = origPlaceholderMapRef.current.get(el);
+                    if (orig === undefined) {
+                        orig = el.getAttribute('placeholder') || '';
+                        if (!shouldTranslateText(orig)) continue;
+                        origPlaceholderMapRef.current.set(el, orig);
+                    }
+                    const trimmed = orig.trim();
+                    if (!trimmed) continue;
+                    placeholderItems.push({ el, trimmed });
+                    if (!cache[trimmed]) {
+                        missingSet.add(trimmed);
+                    }
+                }
+
+                const applyCache = () => {
+                    for (const item of workItems) {
+                        if (cache[item.trimmed] && item.node.isConnected) {
+                            item.node.nodeValue = `${item.lead}${cache[item.trimmed]}${item.trail}`;
+                            translatedNodesRef.current.add(item.node);
                         }
                     }
-                    if (updated) {
-                        saveLangCache(lang, cache);
-                        applyCache();
+                    for (const item of placeholderItems) {
+                        if (cache[item.trimmed] && item.el.isConnected) {
+                            item.el.setAttribute('placeholder', cache[item.trimmed]);
+                            translatedPlaceholdersRef.current.add(item.el);
+                        }
                     }
-                }
+                };
+
+                // Apply cached entries instantaneously (0ms)
+                applyCache();
+
+                const missing = Array.from(missingSet);
+                if (missing.length === 0) return;
+
+                setIsTranslating(true);
+                const chunks = buildCharBudgetedChunks(missing, 18, 2200);
+                let cursor = 0;
+                const CONCURRENCY = 3;
+
+                const worker = async () => {
+                    while (!cancelled) {
+                        const idx = cursor++;
+                        if (idx >= chunks.length) break;
+                        const chunk = chunks[idx];
+                        try {
+                            const res = await fetch('/api/translate', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ language: lang, texts: chunk }),
+                                signal: controller.signal,
+                            });
+                            if (!res.ok) continue;
+                            const json = await res.json();
+                            const map = json?.translations || {};
+                            let updated = false;
+                            for (const [k, v] of Object.entries(map)) {
+                                if (v && v !== k) {
+                                    cache[k] = v;
+                                    updated = true;
+                                }
+                            }
+                            if (updated && !cancelled) {
+                                saveLangCache(lang, cache);
+                                applyCache();
+                            }
+                        } catch {
+                            /* ignore single-chunk abort/error */
+                        }
+                    }
+                };
+
+                await Promise.all(
+                    Array.from({ length: Math.min(CONCURRENCY, chunks.length) }, () => worker())
+                );
             } catch {
                 /* aborted or offline — keep graceful fallback */
             } finally {
-                if (!cancelled) setIsTranslating(false);
+                runningPass = false;
+                if (!cancelled && queuedRescan) {
+                    queuedRescan = false;
+                    runTranslationPass();
+                } else if (!cancelled) {
+                    setIsTranslating(false);
+                }
             }
         };
 
-        // First restore any prior language's mutations back to English before applying the new target language
         restoreOriginals();
-        const startTimer = window.setTimeout(runTranslationPass, 120);
+        const startTimer = window.setTimeout(runTranslationPass, 90);
 
-        // Re-translate when user paginates Projects/GitHub or switches Skills tabs
         let mutTimer = null;
         const mainEl = document.querySelector('main');
         let observer = null;
@@ -340,7 +382,7 @@ export function SitePreferencesProvider({ children }) {
                 if (mutTimer) window.clearTimeout(mutTimer);
                 mutTimer = window.setTimeout(() => {
                     if (!cancelled) runTranslationPass();
-                }, 320);
+                }, 280);
             });
             observer.observe(mainEl, { childList: true, subtree: true });
         }
@@ -352,10 +394,22 @@ export function SitePreferencesProvider({ children }) {
             if (mutTimer) window.clearTimeout(mutTimer);
             observer?.disconnect();
         };
-    }, [lang, hydrated]);
+    }, [lang, hydrated, pathname]);
 
     const setLang = useCallback((nextCode) => {
-        setLangState(normalizeLanguageCode(nextCode));
+        const normalized = normalizeLanguageCode(nextCode);
+        setLangState((prev) => {
+            if (prev !== normalized) {
+                const meta = getLanguageMeta(normalized);
+                showAppToast({
+                    title: `${meta.nativeLabel} (${meta.name})`,
+                    description: normalized === 'en' ? 'Restored original English' : getTranslation(normalized, 'translatingSite'),
+                    tone: 'teal',
+                    durationMs: 2200,
+                });
+            }
+            return normalized;
+        });
     }, []);
 
     const increaseFont = useCallback(() => {
@@ -418,7 +472,22 @@ export function SitePreferencesProvider({ children }) {
         ]
     );
 
-    return <SitePreferencesContext.Provider value={value}>{children}</SitePreferencesContext.Provider>;
+    return (
+        <SitePreferencesContext.Provider value={value}>
+            {children}
+            {isTranslating && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    data-no-translate
+                    className="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-[85] inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0b1019]/95 border border-teal-500/40 text-xs font-medium text-teal-200 shadow-[0_12px_32px_rgba(0,0,0,0.75)] backdrop-blur-md"
+                >
+                    <Loader2 size={13} className="text-teal-400 animate-spin shrink-0" aria-hidden="true" />
+                    <span>{t('translatingSite')}</span>
+                </div>
+            )}
+        </SitePreferencesContext.Provider>
+    );
 }
 
 export function useSitePreferences() {

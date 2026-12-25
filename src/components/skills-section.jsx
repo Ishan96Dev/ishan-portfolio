@@ -236,14 +236,22 @@ export function SkillsSection() {
                                 aria-controls={`skills-panel-${cat.id}`}
                                 id={`skills-tab-${cat.id}`}
                                 onClick={() => setActiveId(cat.id)}
-                                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-950 ${
+                                className={`relative inline-flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-950 ${
                                     isActive
-                                        ? `${c.activeBg} ${c.activeBorder} ${c.text}`
+                                        ? `${c.activeBorder} ${c.text}`
                                         : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-neutral-200'
                                 }`}
                             >
-                                <Icon size={14} aria-hidden="true" />
-                                {cat.label}
+                                {isActive && (
+                                    <motion.span
+                                        layoutId="active-skill-tab-pill"
+                                        transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
+                                        className={`absolute inset-0 rounded-full -z-0 ${c.activeBg}`}
+                                        aria-hidden="true"
+                                    />
+                                )}
+                                <Icon size={14} className="relative z-10" aria-hidden="true" />
+                                <span className="relative z-10">{cat.label}</span>
                             </button>
                         );
                     })}

@@ -211,6 +211,39 @@ html.a11y-reduce-motion *::after {
   scroll-behavior: auto !important;
 }
 
+/* Modern Custom Shimmering Glassmorphic Skeleton Wave */
+@keyframes skeletonWave {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-glass {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(16, 22, 34, 0.92), rgba(11, 16, 26, 0.88));
+  border: 1px solid rgba(45, 212, 191, 0.12);
+}
+
+.skeleton-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(20, 184, 166, 0.08) 32%,
+    rgba(56, 189, 248, 0.16) 50%,
+    rgba(20, 184, 166, 0.08) 68%,
+    transparent 100%
+  );
+  animation: skeletonWave 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 /* Hide legacy OS numeric spin buttons everywhere in favor of custom steppers */
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button {

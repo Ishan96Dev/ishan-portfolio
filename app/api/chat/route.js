@@ -554,7 +554,7 @@ export async function POST(request) {
                                     messages: [
                                         {
                                             role: 'system',
-                                            content: `Rewrite the following text strictly into fluent, authentic ${lm.name} (${lm.nativeLabel}) using ONLY ${lm.script} Unicode script (never Romanized transliteration). Keep exact tech/brand names (MSE, MDash, Next.js, Python, Node.js, FastAPI, VAPT, RAG, Ishan Chakraborty) intact.`,
+                                            content: `Rewrite the following text strictly into fluent, authentic ${lm.name} (${lm.nativeLabel}) using ONLY ${lm.script} Unicode script (never Romanized transliteration). Transliterate names & tech terms naturally into ${lm.script} script, keeping ONLY clickable URLs and emails in Latin characters.`,
                                         },
                                         { role: 'user', content: result.content },
                                     ],

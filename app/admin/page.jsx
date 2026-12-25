@@ -54,6 +54,8 @@ import { CustomPagination } from '@/components/ui/custom-pagination';
 import { LanguageSwitcher } from '@/components/ui/language-switcher';
 import { AccessibilityMenu } from '@/components/ui/accessibility-menu';
 import { AnalyticsPanel } from '@/components/admin/analytics-panel';
+import { AdminDashboardSkeleton } from '@/components/ui/skeleton';
+import { showAppToast } from '@/components/ui/toast-provider';
 import { classifyVisitTraffic, formatVisitorDisplayIdentity } from '@/lib/visitor-classifier';
 
 function formatTime(iso) {
@@ -421,8 +423,14 @@ export default function AdminDashboardPage() {
         if (purgingBots) return;
         setPurgingBots(true);
         try {
-            await fetch('/api/admin?action=purge_bots', { method: 'DELETE' });
+            const res = await fetch('/api/admin?action=purge_bots', { method: 'DELETE' });
+            const json = await res.json().catch(() => ({}));
             await fetchDashboard(true);
+            showAppToast({
+                title: 'Bot Traffic Cleared',
+                description: `Removed ${json.removed ?? 0} automated crawler records from cloud storage.`,
+                tone: 'success',
+            });
         } finally {
             setPurgingBots(false);
         }
@@ -562,14 +570,7 @@ export default function AdminDashboardPage() {
     }, [data, query, ratingFilter]);
 
     if (loading) {
-        return (
-            <div className="min-h-screen bg-[#07090d] text-neutral-200 flex items-center justify-center p-6">
-                <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#0c1018] border border-neutral-800 text-sm text-neutral-300 shadow-lg">
-                    <span className="w-2.5 h-2.5 rounded-full bg-teal-400 animate-ping" />
-                    Loading Ishan Admin &amp; Analytics…
-                </div>
-            </div>
-        );
+        return <AdminDashboardSkeleton />;
     }
 
     if (!authenticated) {

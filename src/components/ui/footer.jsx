@@ -204,7 +204,7 @@ export function Footer() {
 
                 <div className="border-t border-white/10 pt-6 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-muted-foreground">
                     <p>
-                        &copy; {new Date().getFullYear()} Ishan Chakraborty. {t('rightsReserved')}
+                        &copy; {new Date().getFullYear()} {t('fullName')}. {t('rightsReserved')}
                     </p>
                     <p className="text-center sm:text-right">
                         Last Reviewed &amp; Updated: Dec 2026 · Next.js, React &amp; Tailwind CSS

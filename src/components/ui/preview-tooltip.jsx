@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ExternalLink, Globe, Lock, Sparkles } from 'lucide-react';
+import { LinkPreviewSkeleton } from '@/components/ui/skeleton';
 
 // Session cache for live fetched page metadata & loaded screenshot status
 const clientMetaCache = new Map();
@@ -211,12 +212,7 @@ export function PreviewTooltip({
                                   {/* Live Fetched Webpage Viewport */}
                                   {dynamicProxySrc && !liveImgFailed && (
                                       <div className="relative h-[206px] w-full bg-neutral-950 overflow-hidden border-b border-neutral-800">
-                                          {!liveImgLoaded && (
-                                              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-neutral-950 via-[#0e1420] to-neutral-950 text-[11px] text-neutral-400">
-                                                  <div className="w-7 h-7 rounded-full border-2 border-teal-500/30 border-t-teal-400 animate-spin" />
-                                                  <span>Fetching live preview of {resolvedDomain}…</span>
-                                              </div>
-                                          )}
+                                          {!liveImgLoaded && <LinkPreviewSkeleton domain={resolvedDomain} />}
                                           <img
                                               src={dynamicProxySrc}
                                               alt={imageAlt || displayTitle || 'Live webpage preview'}

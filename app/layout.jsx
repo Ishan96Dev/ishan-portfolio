@@ -4,6 +4,8 @@ import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { PortfolioVisitTracker } from '@/components/portfolio-visit-tracker';
 import { SitePreferencesProvider } from '@/context/site-preferences-context';
+import { ScrollUxControls } from '@/components/ui/scroll-ux';
+import { ToastViewport } from '@/components/ui/toast-provider';
 
 const inter = Inter({
     subsets: ['latin'],
@@ -149,6 +151,8 @@ export default function RootLayout({ children }) {
             <body className="font-sans" suppressHydrationWarning>
                 <SitePreferencesProvider>
                     {children}
+                    <ScrollUxControls />
+                    <ToastViewport />
                     <PortfolioVisitTracker />
                 </SitePreferencesProvider>
                 <Analytics />

@@ -42,7 +42,7 @@ export function LegalPageShell({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-900 border border-neutral-800 text-xs font-medium text-neutral-200 hover:border-teal-500/45 hover:text-teal-300 transition-colors"
                     >
                         <ArrowLeft size={14} aria-hidden="true" />
-                        <span>Ishan Chakraborty</span>
+                        <span>{t('fullName')}</span>
                     </Link>
 
                     <div className="flex items-center gap-2">

@@ -198,9 +198,8 @@ export function buildSystemPrompt({
 - If the visitor writes directly in another language (e.g., Hindi, Marathi, Gujarati, Bengali, Kannada, Tamil, Telugu, Punjabi, Malayalam, Oriya, Assamese, or Urdu), automatically reply fluently in that language's native script.`
             : `## Language & Script Finetuning (MANDATORY)
 - Target response language: **${langMeta.name} (${langMeta.nativeLabel})** using authentic **${langMeta.script}** script.
-- You MUST write your final answer (headings, explanations, bullet points) strictly in fluent, natural, polite **${langMeta.name} (${langMeta.nativeLabel})** using **${langMeta.script}** script. Do NOT answer in English prose.
-- **Keep reasoning ultra-brief** (under 80 words in English) so the response streams quickly and never runs out of tokens.
-- **Preserve technical & proper nouns in exact Latin script** inside your ${langMeta.name} sentences — NEVER phonetically transliterate acronyms or tech terms into garbled syllables. Always write exact names like \`Ishan Chakraborty\`, \`MSE\`, \`MDash\`, \`MDash Copilot\`, \`Inspection App\`, \`Next.js\`, \`Python\`, \`FastAPI\`, \`Node.js\`, \`C#\`, \`MS SQL Server\`, \`VAPT\`, \`RAG\`, \`MCP\`, \`Katonic.ai\`, \`Creator Nexus Studio\`, \`RelayNest\`, \`YesBill\`, URLs, and emails exactly as spelled.
+- You MUST write your ENTIRE final answer (headings, explanations, bullet points, AND natural transliterations of names/acronyms like Ishan Chakraborty, Ishan AI, AI/ML, FinTech, MSE, MDash, RAG, QA, VAPT) strictly in fluent, natural, polite **${langMeta.name} (${langMeta.nativeLabel})** using **${langMeta.script}** script. Do NOT leave English prose or English headings.
+- Keep ONLY clickable URLs (https://...) and email addresses (name@domain.com) in Latin characters.
 - Use idiomatic grammar native to **${langMeta.name}** (never word-for-word literal translation or repetitive phrasing).`;
     const modeGuidance = {
         overview:

@@ -53,6 +53,7 @@ import { ChatWidgetRenderer } from './chat-widgets';
 import { CustomSelect } from '@/components/ui/custom-select';
 import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 import { ChatModelSelector } from './model-selector';
+import { ChatbotMessageSkeleton, ChatbotPromptsSkeleton } from '@/components/ui/skeleton';
 import { DEFAULT_CHAT_MODEL, getChatModelMeta, normalizeChatModel } from '@/lib/chat-models';
 import { useSitePreferences } from '@/context/site-preferences-context';
 
@@ -1386,7 +1387,7 @@ export function IshanChatbot() {
                         >
                             <p className="text-[11px] font-semibold text-teal-400 flex items-center gap-1 mb-0.5">
                                 <Sparkles size={11} aria-hidden="true" />
-                                Ishan AI · {t('heroAvailable')}
+                                {t('brandAiName')} · {t('heroAvailable')}
                             </p>
                             <p className="text-xs text-neutral-200 leading-snug group-hover:text-white transition-colors">
                                 {lang === 'en' ? sectionMeta.greeting : t('chatGreetingTitle')}
@@ -1441,7 +1442,7 @@ export function IshanChatbot() {
                                 </PreviewTooltip>
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                        <h2 className="text-sm font-bold text-neutral-100 truncate">Ishan AI</h2>
+                                        <h2 className="text-sm font-bold text-neutral-100 truncate">{t('brandAiName')}</h2>
                                         <ChatModelSelector
                                             value={selectedModel}
                                             disabled={isStreaming}
@@ -1612,17 +1613,21 @@ export function IshanChatbot() {
                                         </PreviewTooltip>
                                     </div>
                                     <div className="space-y-1.5">
-                                        {sectionDynamicPrompts.map((p) => (
-                                            <button
-                                                key={p}
-                                                type="button"
-                                                onClick={() => sendMessage(p)}
-                                                className="w-full text-left px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-neutral-800/90 hover:border-teal-500/40 hover:bg-teal-500/[0.06] text-[11.5px] text-neutral-300 hover:text-neutral-100 flex items-center justify-between gap-2 transition-colors"
-                                            >
-                                                <span className="truncate">{p}</span>
-                                                <ChevronRight size={12} className="text-teal-400 flex-shrink-0" />
-                                            </button>
-                                        ))}
+                                        {loadingAiPrompts ? (
+                                            <ChatbotPromptsSkeleton count={3} />
+                                        ) : (
+                                            sectionDynamicPrompts.map((p) => (
+                                                <button
+                                                    key={p}
+                                                    type="button"
+                                                    onClick={() => sendMessage(p)}
+                                                    className="w-full text-left px-2.5 py-1.5 rounded-xl bg-white/[0.03] border border-neutral-800/90 hover:border-teal-500/40 hover:bg-teal-500/[0.06] text-[11.5px] text-neutral-300 hover:text-neutral-100 flex items-center justify-between gap-2 transition-colors"
+                                                >
+                                                    <span className="truncate">{p}</span>
+                                                    <ChevronRight size={12} className="text-teal-400 flex-shrink-0" />
+                                                </button>
+                                            ))
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -2077,16 +2082,22 @@ export function IshanChatbot() {
                                                 </button>
                                             </div>
                                             <div className="flex flex-wrap gap-1.5">
-                                                {sectionDynamicPrompts.map((p) => (
-                                                    <button
-                                                        key={p}
-                                                        type="button"
-                                                        onClick={() => sendMessage(p)}
-                                                        className="text-xs px-3 py-1.5 rounded-full bg-white/[0.04] border border-neutral-800 text-neutral-300 hover:border-teal-500/40 hover:text-teal-300 transition-colors text-left"
-                                                    >
-                                                        {p}
-                                                    </button>
-                                                ))}
+                                                {loadingAiPrompts ? (
+                                                    <div className="w-full">
+                                                        <ChatbotPromptsSkeleton count={3} />
+                                                    </div>
+                                                ) : (
+                                                    sectionDynamicPrompts.map((p) => (
+                                                        <button
+                                                            key={p}
+                                                            type="button"
+                                                            onClick={() => sendMessage(p)}
+                                                            className="text-xs px-3 py-1.5 rounded-full bg-white/[0.04] border border-neutral-800 text-neutral-300 hover:border-teal-500/40 hover:text-teal-300 transition-colors text-left"
+                                                        >
+                                                            {p}
+                                                        </button>
+                                                    ))
+                                                )}
                                             </div>
                                         </div>
                                     ) : (
@@ -2155,14 +2166,7 @@ export function IshanChatbot() {
                                                                 {msg.content ? (
                                                                     <ChatMarkdown content={msg.content} isStreaming={msgStreaming} />
                                                                 ) : msgStreaming ? (
-                                                                    <div className="flex items-center gap-2 text-xs text-neutral-400 py-1">
-                                                                        <span className="flex gap-1">
-                                                                            <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce" />
-                                                                            <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce [animation-delay:120ms]" />
-                                                                            <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-bounce [animation-delay:240ms]" />
-                                                                        </span>
-                                                                        <span>{statusNote || 'Preparing answer…'}</span>
-                                                                    </div>
+                                                                    <ChatbotMessageSkeleton label={statusNote || t('chatPreparing')} />
                                                                 ) : null}
 
                                                                 {/* 4. Inline Rich Tool Widgets */}

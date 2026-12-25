@@ -6,6 +6,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [1.0.1] — 2026-12-26
+
+Patch release adding shimmering glassmorphic skeleton loaders across all routes, admin, tooltips, and chatbot; complete 100% native-script 13-language translation across every page/section/paragraph (including `Ishan AI`, `AI/ML`, `FinTech`, and `MSE`); modern scroll UX & glassmorphic toast notifications; and updated Deployment / After Deployment / Customization documentation.
+
+### Added
+- **Shimmering Glassmorphic Skeleton Suite** (`src/components/ui/skeleton.jsx`, `app/globals.css`):
+  - Reusable dark teal/cyan wave sweep skeletons respecting `prefers-reduced-motion` and `.a11y-reduce-motion`.
+  - Next.js App Router route skeletons (`app/loading.jsx`, `app/admin/loading.jsx`).
+  - Live component skeletons wired into **GitHub Activity** (`GitHubActivitySkeleton`), **Admin Dashboard** (`AdminDashboardSkeleton`), **Ishan AI Chatbot** (`ChatbotMessageSkeleton` & `ChatbotPromptsSkeleton`), and **Live Link Preview Tooltips** (`LinkPreviewSkeleton`).
+- **Modern Custom Scroll UX & Glassmorphic Toasts**:
+  - Top glowing teal-to-cyan **Scroll Reading Progress Bar** + circular SVG-ring **Back-to-Top** floating button (`src/components/ui/scroll-ux.jsx`).
+  - Spring-animated **Glassmorphic Toast Notifications** (`src/components/ui/toast-provider.jsx`) triggered on language changes and admin actions.
+  - Framer Motion `layoutId` spring-sliding active pill indicator on Technical Skills tabs (`src/components/skills-section.jsx`).
+- **Updated README Documentation** (`README.md`):
+  - Added complete, up-to-date **Deployment**, **After Deployment**, and **Customization** guides covering Vercel SSR, Private Vercel Blob / Upstash Redis / GitHub Gist, env vars, canonical URLs, `/admin` post-deploy checks, and every customization entry point.
+
+### Fixed
+- **100% Complete 13-Language Translation Across All Sections, Paragraphs, Legal Pages & Chatbot**:
+  - Added native-script transliterations for `Ishan AI` (`brandAiName`), `Ishan Chakraborty` (`fullName`), and all acronyms (`AI/ML`, `RAG`, `MSE`, `PDF`, `JD`, `GIGW 3.0`, `WCAG 2.1 AA`, `GitHub API`) across all 13 languages in `src/data/translations.js` (0 leftover Latin strings in non-English dictionaries).
+  - Replaced fixed 32-item translation batches with **character-budgeted concurrent batching** (max 10 strings / 1,400 chars, 3 concurrent workers) and added **recursive half-split server recovery** (`max_tokens: 4096`) in `app/api/translate/route.js` so long paragraphs never truncate or stay in English.
+  - Added `usePathname()` route-awareness to `SitePreferencesProvider` so navigating between `/` and `/privacy-policy`, `/terms`, `/disclaimer`, `/accessibility-statement`, `/security-policy`, and `/sitemap` translates every page automatically, raised max node length from 550 → 4,000 chars, included SVG architecture diagram `<text>` labels, and added a sleek bottom-left live translation status pill.
+  - Updated Ishan AI chat & quick-prompt system directives (`src/lib/chat-security.js`, `app/api/chat/route.js`, `app/api/chat/prompts/route.js`) to naturally transliterate names & technical acronyms into the selected language's native script (keeping only URLs & emails in Latin script).
+
+---
+
 ## [1.0.0] — 2026-12-26
 
 First major production release of the Next.js 16 SSR Portfolio, **Ishan AI** multi-model Intercom-style assistant, 13-language localization engine, GIGW 3.0 & WCAG 2.1 AA compliance suite, custom GA4 + NVIDIA NIM Token Analytics Admin Dashboard, and full CI/CD security pipeline.

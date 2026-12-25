@@ -123,7 +123,7 @@ export async function POST(request) {
     const langInstruction =
         language === 'en'
             ? 'Write all 3 prompts in natural English (4 to 9 words each).'
-            : `Write ALL 3 prompts strictly in ${langMeta.name} (${langMeta.nativeLabel}) using authentic ${langMeta.script} script (short clickable questions under 70 chars; preserve technical terms like MSE, MDash, AI, RAG, RelayNest).`;
+            : `Write ALL 3 prompts strictly in ${langMeta.name} (${langMeta.nativeLabel}) using ONLY authentic ${langMeta.script} Unicode script (short clickable questions under 70 chars; transliterate MSE, MDash, AI/ML, RAG, Ishan naturally into ${langMeta.script} script with zero English words).`;
 
     const systemPrompt = `You generate 3 crisp, clickable follow-up questions for visitors on Ishan Chakraborty’s developer portfolio (Sr. Executive Technology at Metropolitan Stock Exchange of India MSE — MDash, Inspection App, .exe desktop tools, VAPT; Ex-Katonic.ai QA & Data Scientist; Builder of Creator Nexus Studio, RelayNest, YesBill, DocForge, MCP OpenAI Image Generator). ${langInstruction} Return ONLY valid JSON: {"prompts":["q1","q2","q3"]}.`;
 
