@@ -17,6 +17,7 @@ import {
     getLanguageMeta,
     detectLanguageFromText,
 } from './languages';
+import { normalizeChatModel } from './chat-models';
 
 // ─── Sliding-window in-memory per-IP rate limiter (bounded LRU) ──────────────
 const MINUTE_WINDOW_MS = 60 * 1000;
@@ -162,6 +163,7 @@ export function validateChatPayload(body) {
     const language = normalizeLanguageCode(body.language || 'en');
     const lastUserText = cleaned[cleaned.length - 1]?.content || '';
     const detectedInputLanguage = detectLanguageFromText(lastUserText, language);
+    const model = normalizeChatModel(body.model);
 
     return {
         ok: true,
@@ -170,6 +172,7 @@ export function validateChatPayload(body) {
         activeSection,
         language,
         detectedInputLanguage,
+        model,
     };
 }
 

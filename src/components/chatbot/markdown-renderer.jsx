@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 
@@ -191,7 +191,7 @@ function parseTableRow(line) {
         .map((cell) => cell.trim());
 }
 
-export function ChatMarkdown({ content }) {
+export const ChatMarkdown = memo(function ChatMarkdown({ content, isStreaming = false }) {
     if (!content) return null;
 
     const lines = content.replace(/\r\n/g, '\n').split('\n');
@@ -411,12 +411,19 @@ export function ChatMarkdown({ content }) {
                         </ol>
                     );
                 }
+                const isLastBlock = idx === blocks.length - 1;
                 return (
                     <p key={idx} className="leading-relaxed">
                         {renderInline(block.text, `p-${idx}`)}
+                        {isStreaming && isLastBlock && (
+                            <span
+                                aria-hidden="true"
+                                className="inline-block w-1.5 h-3.5 bg-teal-400 align-middle ml-1 rounded-[1px] animate-pulse"
+                            />
+                        )}
                     </p>
                 );
             })}
         </div>
     );
-}
+});

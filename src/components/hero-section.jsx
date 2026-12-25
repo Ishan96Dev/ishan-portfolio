@@ -49,38 +49,39 @@ export function HeroSection() {
                 {/* Left Content */}
                 <div className="space-y-5 sm:space-y-6 lg:space-y-7 z-10 order-2 md:order-1 md:col-span-7 min-w-0">
 
-                    {/* Availability indicator */}
+                    {/* Availability indicator — pixel-centered dot and text */}
                     <motion.div
                         {...fadeInUp}
                         transition={{ duration: 0.5 }}
-                        className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-primary"
+                        className="inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-medium leading-none w-fit"
                     >
-                        {/* WCAG 2.3.3 — motion-safe:animate-ping stops for reduced-motion users */}
-                        <span className="relative flex h-2 w-2" aria-hidden="true">
-                            <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex items-center justify-center h-2 w-2 shrink-0" aria-hidden="true">
+                            <span className="motion-safe:animate-ping absolute inset-0 rounded-full bg-emerald-400 opacity-75" />
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
                         </span>
-                        <span className="text-emerald-400">{t('heroAvailable')}</span>
-                        <span className="text-muted-foreground">{t('heroForProjects')}</span>
+                        <span className="inline-flex items-center gap-1.5 leading-none">
+                            <span className="text-emerald-400 font-semibold leading-none">{t('heroAvailable')}</span>
+                            <span className="text-muted-foreground leading-none">{t('heroForProjects')}</span>
+                        </span>
                     </motion.div>
 
                     <div className="space-y-2">
                         {/* WCAG 1.3.1 — single h1 for the page; id used by aria-labelledby on section */}
                         <h1
                             id="hero-name"
-                            className="text-4xl sm:text-5xl md:text-5xl lg:text-6xl xl:text-7xl font-bold tracking-tighter leading-[0.95]"
+                            className="text-4xl sm:text-5xl md:text-5xl lg:text-6xl xl:text-7xl font-bold tracking-tighter leading-[1.08]"
                         >
-                            <div className="overflow-hidden">
+                            <div className="overflow-hidden pt-1">
                                 <motion.div
                                     {...slideUp}
                                     transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
                                 >
                                     {/* WCAG 1.3.1 — TextScramble hides random chars from AT via aria-hidden;
                                         the outer span with aria-label exposes the final readable text */}
-                                    <TextScramble className="block text-foreground">ISHAN</TextScramble>
+                                    <TextScramble className="block text-foreground">{t('heroFirstName')}</TextScramble>
                                 </motion.div>
                             </div>
-                            <div className="overflow-hidden">
+                            <div className="overflow-hidden pt-1">
                                 <motion.div
                                     {...slideUp}
                                     transition={{
@@ -89,7 +90,7 @@ export function HeroSection() {
                                         ease: [0.16, 1, 0.3, 1],
                                     }}
                                 >
-                                    <span className="block text-muted-foreground">CHAKRABORTY</span>
+                                    <span className="block text-muted-foreground">{t('heroLastName')}</span>
                                 </motion.div>
                             </div>
                         </h1>

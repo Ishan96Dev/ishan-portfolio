@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
+import profileImg from '@/assets/profile1.jpeg';
 import {
     Lock,
     MessageSquare,
@@ -26,7 +28,6 @@ import {
     BrainCircuit,
     Building2,
     ShieldCheck,
-    Sparkles,
     X,
     Eye,
     EyeOff,
@@ -53,6 +54,7 @@ import { CustomPagination } from '@/components/ui/custom-pagination';
 import { LanguageSwitcher } from '@/components/ui/language-switcher';
 import { AccessibilityMenu } from '@/components/ui/accessibility-menu';
 import { AnalyticsPanel } from '@/components/admin/analytics-panel';
+import { classifyVisitTraffic, formatVisitorDisplayIdentity } from '@/lib/visitor-classifier';
 
 function formatTime(iso) {
     if (!iso) return '—';
@@ -305,8 +307,9 @@ export default function AdminDashboardPage() {
     const [data, setData] = useState(null);
     const [tab, setTab] = useState('analytics'); // 'analytics' | 'visits' | 'conversations' | 'visitors' | 'enquiries' | 'feedback'
     const [query, setQuery] = useState('');
-    const [visitFilter, setVisitFilter] = useState('all'); // 'all' | 'chatbot' | 'browsed' | 'identified'
+    const [visitFilter, setVisitFilter] = useState('humans'); // 'humans' | 'all' | 'chatbot' | 'browsed' | 'identified' | 'bots'
     const [ratingFilter, setRatingFilter] = useState('all');
+    const [purgingBots, setPurgingBots] = useState(false);
     const [selectedSessionId, setSelectedSessionId] = useState(null);
     const [mobileExpandedId, setMobileExpandedId] = useState(null);
     const [copiedId, setCopiedId] = useState(null);
@@ -414,6 +417,17 @@ export default function AdminDashboardPage() {
         await fetchDashboard(true);
     };
 
+    const handlePurgeBots = async () => {
+        if (purgingBots) return;
+        setPurgingBots(true);
+        try {
+            await fetch('/api/admin?action=purge_bots', { method: 'DELETE' });
+            await fetchDashboard(true);
+        } finally {
+            setPurgingBots(false);
+        }
+    };
+
     const handleExportJson = () => {
         if (!data) return;
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -459,12 +473,25 @@ export default function AdminDashboardPage() {
         return map;
     }, [data]);
 
+    const botVisitsCount = useMemo(
+        () => (data?.visits || []).filter((v) => classifyVisitTraffic(v).isBot).length,
+        [data]
+    );
+    const humanVisitsCount = useMemo(
+        () => Math.max(0, (data?.visits || []).length - botVisitsCount),
+        [data, botVisitsCount]
+    );
+
     const filteredVisits = useMemo(() => {
         let list = data?.visits || [];
-        if (visitFilter === 'chatbot') {
+        if (visitFilter === 'humans') {
+            list = list.filter((v) => !classifyVisitTraffic(v).isBot);
+        } else if (visitFilter === 'bots') {
+            list = list.filter((v) => classifyVisitTraffic(v).isBot);
+        } else if (visitFilter === 'chatbot') {
             list = list.filter((v) => v.usedChatbot);
         } else if (visitFilter === 'browsed') {
-            list = list.filter((v) => !v.usedChatbot);
+            list = list.filter((v) => !v.usedChatbot && !classifyVisitTraffic(v).isBot);
         } else if (visitFilter === 'identified') {
             list = list.filter((v) => Boolean(v.visitorName || v.visitorEmail));
         }
@@ -554,8 +581,21 @@ export default function AdminDashboardPage() {
                 />
                 <div className="relative w-full max-w-md rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-6 sm:p-8 shadow-[0_24px_80px_rgba(0,0,0,0.75)] space-y-6">
                     <div className="flex items-center gap-3.5">
-                        <div className="w-11 h-11 rounded-xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-400 shrink-0">
-                            <Lock size={20} />
+                        <div className="relative w-12 h-12 rounded-2xl overflow-hidden ring-2 ring-teal-400/60 shadow-[0_0_24px_rgba(20,184,166,0.25)] shrink-0">
+                            <Image
+                                src={profileImg}
+                                alt="Ishan Chakraborty"
+                                fill
+                                className="object-cover object-top"
+                                sizes="48px"
+                                priority
+                            />
+                            <span
+                                className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-teal-500 text-neutral-950 flex items-center justify-center ring-2 ring-[#0c1018]"
+                                aria-hidden="true"
+                            >
+                                <Lock size={9} />
+                            </span>
                         </div>
                         <div className="min-w-0">
                             <h1 className="text-lg font-bold tracking-tight text-neutral-100">
@@ -690,7 +730,7 @@ export default function AdminDashboardPage() {
 
     const tabs = [
         { id: 'analytics', label: 'Analytics', count: (data?.aiUsage || []).length, icon: BarChart3 },
-        { id: 'visits', label: 'Portfolio Visits', count: (data?.visits || []).length, icon: Globe },
+        { id: 'visits', label: 'Portfolio Visits', count: humanVisitsCount, icon: Globe },
         { id: 'conversations', label: 'Conversations', count: (data?.conversations || []).length, icon: MessageSquare },
         { id: 'visitors', label: 'Chatbot Users', count: (data?.visitors || []).length, icon: UserCheck },
         { id: 'enquiries', label: 'Enquiries', count: (data?.enquiries || []).length, icon: Mail },
@@ -713,16 +753,27 @@ export default function AdminDashboardPage() {
 
                         <span className="h-5 w-px bg-neutral-800 hidden sm:block shrink-0" aria-hidden="true" />
 
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-lg bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-400 shrink-0">
-                                <Sparkles size={15} />
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="relative w-9 h-9 rounded-full overflow-hidden ring-2 ring-teal-400/60 shadow-[0_0_16px_rgba(20,184,166,0.25)] shrink-0">
+                                <Image
+                                    src={profileImg}
+                                    alt="Ishan Chakraborty Admin Logo"
+                                    fill
+                                    className="object-cover object-top"
+                                    sizes="36px"
+                                    priority
+                                />
+                                <span
+                                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#07090d]"
+                                    aria-hidden="true"
+                                />
                             </div>
                             <div className="min-w-0">
-                                <h1 className="text-sm sm:text-base font-bold tracking-tight text-neutral-100 truncate">
-                                    Ishan Admin<span className="hidden sm:inline"> — Analytics &amp; Inbox</span>
+                                <h1 className="text-sm sm:text-base font-bold tracking-tight text-neutral-100 whitespace-nowrap">
+                                    Ishan Admin
                                 </h1>
-                                <p className="text-[11px] text-neutral-500 hidden sm:block truncate">
-                                    Custom GA4 telemetry, AI token usage, visitors, transcripts &amp; enquiries
+                                <p className="text-[11px] text-neutral-400 hidden md:block whitespace-nowrap">
+                                    GA4 Analytics, AI Tokens &amp; Visitor Inbox
                                 </p>
                             </div>
                         </div>
@@ -945,18 +996,33 @@ export default function AdminDashboardPage() {
                             )}
                         </div>
                         {tab === 'visits' && (
-                            <div className="w-full sm:w-44 shrink-0">
-                                <CustomSelect
-                                    ariaLabel="Filter portfolio visits"
-                                    value={visitFilter}
-                                    onChange={setVisitFilter}
-                                    options={[
-                                        { value: 'all', label: 'All Visits' },
-                                        { value: 'chatbot', label: 'Used Chatbot', icon: Bot },
-                                        { value: 'browsed', label: 'Browsed Only', icon: Globe },
-                                        { value: 'identified', label: 'Identified Only', icon: UserCheck },
-                                    ]}
-                                />
+                            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                                <div className="flex-1 sm:w-48">
+                                    <CustomSelect
+                                        ariaLabel="Filter portfolio visits"
+                                        value={visitFilter}
+                                        onChange={setVisitFilter}
+                                        options={[
+                                            { value: 'humans', label: `Real Visitors (${humanVisitsCount})`, icon: Globe },
+                                            { value: 'identified', label: 'Verified Leads', icon: UserCheck },
+                                            { value: 'chatbot', label: 'Used Chatbot', icon: Bot },
+                                            { value: 'browsed', label: 'Browsed Only', icon: Eye },
+                                            { value: 'bots', label: `Cloud Bots (${botVisitsCount})`, icon: Server },
+                                            { value: 'all', label: `All Records (${(data?.visits || []).length})` },
+                                        ]}
+                                    />
+                                </div>
+                                {botVisitsCount > 0 && (
+                                    <button
+                                        type="button"
+                                        disabled={purgingBots}
+                                        onClick={handlePurgeBots}
+                                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 whitespace-nowrap transition-colors"
+                                    >
+                                        <Trash2 size={12} />
+                                        {purgingBots ? 'Purging…' : `Purge ${botVisitsCount} Bots`}
+                                    </button>
+                                )}
                             </div>
                         )}
                         {tab === 'feedback' && (
@@ -982,7 +1048,13 @@ export default function AdminDashboardPage() {
                         data={data}
                         query={query}
                         onDeleteAiUsage={(id) => handleDelete('ai_usage', id)}
-                        onJumpToVisit={() => setTab('visits')}
+                        onPurgeBots={handlePurgeBots}
+                        onJumpToVisit={(filterHint) => {
+                            if (typeof filterHint === 'string' && filterHint) {
+                                setQuery(filterHint);
+                            }
+                            setTab('visits');
+                        }}
                     />
                 )}
 
@@ -1009,7 +1081,7 @@ export default function AdminDashboardPage() {
                             <div className="space-y-4">
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                                 {slicePaginated(filteredVisits, 'visits').items.map((v) => {
-                                    const isIdentified = Boolean(v.visitorName || v.visitorEmail);
+                                    const idMeta = formatVisitorDisplayIdentity(v);
                                     const DeviceIcon = v.deviceType === 'Mobile' ? Smartphone : Laptop;
                                     const firstSession = (v.chatSessions || []).find((sid) =>
                                         conversationSessionIds.has(sid)
@@ -1022,7 +1094,11 @@ export default function AdminDashboardPage() {
                                     return (
                                         <div
                                             key={v.visitId || v.id}
-                                            className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 flex flex-col justify-between gap-4 hover:border-neutral-700/90 transition-colors"
+                                            className={`rounded-2xl border bg-[#0c1018] p-5 flex flex-col justify-between gap-4 transition-colors ${
+                                                idMeta.isBot
+                                                    ? 'border-amber-500/25 hover:border-amber-500/45'
+                                                    : 'border-neutral-800/90 hover:border-teal-500/35'
+                                            }`}
                                         >
                                             <div className="space-y-3.5">
                                                 {/* Visit Card Header */}
@@ -1030,17 +1106,23 @@ export default function AdminDashboardPage() {
                                                     <div className="min-w-0 space-y-1">
                                                         <div className="flex flex-wrap items-center gap-1.5">
                                                             <h3 className="text-sm font-bold text-neutral-100 truncate">
-                                                                {v.visitorName || 'Anonymous Visitor'}
+                                                                {idMeta.title}
                                                             </h3>
-                                                            <span
-                                                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                                                                    v.isReturning
-                                                                        ? 'bg-purple-500/15 border-purple-500/30 text-purple-300'
-                                                                        : 'bg-cyan-500/10 border-cyan-500/25 text-cyan-300'
-                                                                }`}
-                                                            >
-                                                                {v.isReturning ? 'Returning' : 'New'}
-                                                            </span>
+                                                            {idMeta.isBot ? (
+                                                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-amber-500/15 border-amber-500/35 text-amber-300">
+                                                                    Automated Bot
+                                                                </span>
+                                                            ) : (
+                                                                <span
+                                                                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                                                                        v.isReturning
+                                                                            ? 'bg-purple-500/15 border-purple-500/30 text-purple-300'
+                                                                            : 'bg-cyan-500/10 border-cyan-500/25 text-cyan-300'
+                                                                    }`}
+                                                                >
+                                                                    {v.isReturning ? 'Returning' : 'New'}
+                                                                </span>
+                                                            )}
                                                             {v.visitorCompany && (
                                                                 <span className="inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-300">
                                                                     <Building2 size={10} /> {v.visitorCompany}
@@ -1054,18 +1136,16 @@ export default function AdminDashboardPage() {
                                                                 <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
                                                                     <Bot size={10} /> Opened Chatbot
                                                                 </span>
-                                                            ) : (
+                                                            ) : !idMeta.isBot ? (
                                                                 <span className="inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full bg-white/5 border border-neutral-800 text-neutral-400">
                                                                     Browsed Only
                                                                 </span>
-                                                            )}
+                                                            ) : null}
                                                         </div>
 
-                                                        <p className="text-xs text-neutral-400 truncate">
-                                                            {isIdentified
-                                                                ? v.visitorEmail || 'Identified Visitor'
-                                                                : `Visitor #${(v.ipHash || v.visitorId || '').slice(0, 8)}`}
-                                                            {v.ip ? ` · IP ${v.ip}` : ''}
+                                                        <p className="text-xs text-neutral-400 truncate" title={idMeta.subtitle}>
+                                                            {idMeta.subtitle}
+                                                            {v.language ? ` · Lang ${v.language}` : ''}
                                                         </p>
                                                     </div>
 

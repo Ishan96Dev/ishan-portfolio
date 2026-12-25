@@ -1,11 +1,12 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getLanguageMeta, normalizeLanguageCode } from '@/lib/languages';
 import { getTranslation } from '@/data/translations';
 
 const LANG_STORAGE_ID = 'ishan_site_lang_v1';
 const A11Y_STORAGE_ID = 'ishan_site_a11y_v1';
+const TR_CACHE_PREFIX = 'ishan_tr_v2_';
 
 const DEFAULT_A11Y = {
     fontScale: 100, // 85..130 in steps of 5
@@ -21,6 +22,7 @@ const SitePreferencesContext = createContext({
     langMeta: getLanguageMeta('en'),
     setLang: () => {},
     t: (k) => getTranslation('en', k),
+    isTranslating: false,
     a11y: DEFAULT_A11Y,
     increaseFont: () => {},
     decreaseFont: () => {},
@@ -60,10 +62,96 @@ function readStoredA11y() {
     }
 }
 
+function readLangCache(code) {
+    try {
+        const raw = window.localStorage.getItem(`${TR_CACHE_PREFIX}${code}`);
+        return raw ? JSON.parse(raw) : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveLangCache(code, map) {
+    try {
+        // Cap stored entries to keep localStorage lightweight
+        const entries = Object.entries(map).slice(-500);
+        window.localStorage.setItem(`${TR_CACHE_PREFIX}${code}`, JSON.stringify(Object.fromEntries(entries)));
+    } catch {
+        /* ignore quota */
+    }
+}
+
+const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'CODE', 'PRE', 'SVG', 'NOSCRIPT', 'INPUT', 'TEXTAREA', 'OPTION']);
+const NON_TRANSLATABLE_RE =
+    /^([\d\s.,:+%–—\-/|@#()[\]•·]+|https?:\/\/\S+|\S+@\S+\.\S+|#[a-z0-9_-]+|\/[a-z0-9/_-]*|IC\.)$/i;
+const KEEP_TECH_TOKENS = new Set([
+    'next.js', 'react', 'react.js', 'python', 'fastapi', 'flask', 'node.js', 'express',
+    'typescript', 'javascript', 'tailwind css', 'html/css', 'docker', 'postgresql',
+    'ms sql', 'mongodb', 'supabase', 'milvus', 'chromadb', 'langchain', 'llamaindex',
+    'crewai', 'selenium', 'playwright', 'postman', 'vs code', 'git', 'github', 'gitlab',
+    'linux', 'rust', 'mcp', 'rag', 'ai/ml', 'ci/cd', 'vapt', 'api', 'pdf', 'http', 'json',
+    'sql', 'csv', 'c# (.exe)', 'gpt-4', 'openai gpt', 'claude', 'huggingface', 'google gemini',
+    'nlp / nlu', 'locust / jmeter', 'linux rhel', 'linux ubuntu', 'gigw 3.0', 'wcag 2.1 aa',
+    'mse', 'msei', 'mdash', 'yesbill', 'relaynest', 'docforge', 'sectona', 'katonic.ai',
+    'streamlit', 'scikit-learn', 'vercel', 'cloudflare', 'nvidia nim', 'pywebview',
+    'mseindia.com', 'katonic.ai', 'sectona.com',
+]);
+
+function shouldTranslateText(str) {
+    const trimmed = str.trim();
+    if (trimmed.length < 2 || trimmed.length > 550) return false;
+    if (NON_TRANSLATABLE_RE.test(trimmed)) return false;
+    // Must contain at least 2 ASCII Latin letters (skip already-translated Indic/Urdu nodes!)
+    if (!/[A-Za-z]{2,}/.test(trimmed)) return false;
+    // Skip pure programming / framework / brand-domain identifiers only
+    if (KEEP_TECH_TOKENS.has(trimmed.toLowerCase())) return false;
+    // Skip domain-like tokens (foo.com, bar.vercel.app)
+    if (!trimmed.includes(' ') && /^[a-z0-9-]+\.[a-z]{2,}(\.[a-z]{2,})?$/i.test(trimmed)) return false;
+    // Skip repo slug tokens (e.g., creator-nexus-studio, my_repo_name)
+    if (!trimmed.includes(' ') && /[-_]/.test(trimmed) && /^[a-z0-9._-]+$/i.test(trimmed)) return false;
+    return true;
+}
+
+function collectPlaceholderFields() {
+    if (typeof document === 'undefined') return [];
+    const fields = Array.from(document.querySelectorAll('main input[placeholder], main textarea[placeholder]'));
+    return fields.filter((el) => !el.closest('[data-no-translate]'));
+}
+
+function collectTranslatableNodes() {
+    if (typeof document === 'undefined') return [];
+    const roots = Array.from(document.querySelectorAll('main, footer'));
+    const nodes = [];
+    for (const root of roots) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                const parent = node.parentElement;
+                if (!parent) return NodeFilter.FILTER_REJECT;
+                if (SKIP_TAGS.has(parent.tagName)) return NodeFilter.FILTER_REJECT;
+                if (parent.closest('[data-no-translate], code, pre, svg')) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            },
+        });
+        let cur;
+        while ((cur = walker.nextNode())) {
+            nodes.push(cur);
+        }
+    }
+    return nodes;
+}
+
 export function SitePreferencesProvider({ children }) {
     const [lang, setLangState] = useState('en');
     const [a11y, setA11y] = useState(DEFAULT_A11Y);
     const [hydrated, setHydrated] = useState(false);
+    const [isTranslating, setIsTranslating] = useState(false);
+
+    // Map each translated DOM text node & input placeholder back to its exact original English string
+    const origTextMapRef = useRef(new WeakMap());
+    const translatedNodesRef = useRef(new Set());
+    const origPlaceholderMapRef = useRef(new WeakMap());
+    const translatedPlaceholdersRef = useRef(new Set());
+    const trAbortRef = useRef(null);
 
     // Hydrate from localStorage asynchronously after mount so SSR HTML matches first render
     useEffect(() => {
@@ -75,13 +163,15 @@ export function SitePreferencesProvider({ children }) {
         return () => window.cancelAnimationFrame(id);
     }, []);
 
-    // Sync HTML lang, dir (RTL for Urdu), and GIGW accessibility classes/font-size
+    // Sync HTML lang, dir (RTL for Urdu), and GIGW accessibility classes with instant non-sluggish snap
     useEffect(() => {
         const meta = getLanguageMeta(lang);
         const root = document.documentElement;
         root.lang = meta.code;
         root.dir = meta.dir;
 
+        // Briefly suppress CSS transitions while applying layout-affecting accessibility tweaks
+        root.classList.add('a11y-instant');
         root.style.fontSize = a11y.fontScale === 100 ? '' : `${a11y.fontScale}%`;
 
         root.classList.toggle('a11y-high-contrast', a11y.contrast === 'high');
@@ -92,14 +182,177 @@ export function SitePreferencesProvider({ children }) {
         root.classList.toggle('a11y-reduce-motion', Boolean(a11y.reduceMotion));
         root.classList.toggle('a11y-focus-boost', Boolean(a11y.focusBoost));
 
-        if (!hydrated) return;
-        try {
-            window.localStorage.setItem(LANG_STORAGE_ID, meta.code);
-            window.localStorage.setItem(A11Y_STORAGE_ID, JSON.stringify(a11y));
-        } catch {
-            /* ignore storage quota */
+        const timer = window.setTimeout(() => {
+            root.classList.remove('a11y-instant');
+        }, 90);
+
+        if (hydrated) {
+            try {
+                window.localStorage.setItem(LANG_STORAGE_ID, meta.code);
+                window.localStorage.setItem(A11Y_STORAGE_ID, JSON.stringify(a11y));
+            } catch {
+                /* ignore storage quota */
+            }
         }
+        return () => window.clearTimeout(timer);
     }, [lang, a11y, hydrated]);
+
+    // Full-site dynamic prose translator (translates About, Skills, Experience, Projects, Legal, etc.)
+    useEffect(() => {
+        if (typeof window === 'undefined' || !hydrated) return;
+        // Skip /admin data tables/logs so raw analytics telemetry stays intact
+        if (window.location.pathname.startsWith('/admin')) return;
+
+        const restoreOriginals = () => {
+            for (const node of translatedNodesRef.current) {
+                const orig = origTextMapRef.current.get(node);
+                if (orig !== undefined && node.isConnected) {
+                    node.nodeValue = orig;
+                }
+            }
+            translatedNodesRef.current.clear();
+            for (const el of translatedPlaceholdersRef.current) {
+                const orig = origPlaceholderMapRef.current.get(el);
+                if (orig !== undefined && el.isConnected) {
+                    el.setAttribute('placeholder', orig);
+                }
+            }
+            translatedPlaceholdersRef.current.clear();
+        };
+
+        trAbortRef.current?.abort();
+
+        if (lang === 'en') {
+            restoreOriginals();
+            setIsTranslating(false);
+            return;
+        }
+
+        let cancelled = false;
+        const controller = new AbortController();
+        trAbortRef.current = controller;
+
+        const runTranslationPass = async () => {
+            const nodes = collectTranslatableNodes();
+            const fields = collectPlaceholderFields();
+            const cache = readLangCache(lang);
+            const workItems = [];
+            const placeholderItems = [];
+            const missingSet = new Set();
+
+            for (const node of nodes) {
+                let orig = origTextMapRef.current.get(node);
+                if (orig === undefined) {
+                    orig = node.nodeValue || '';
+                    if (!shouldTranslateText(orig)) continue;
+                    origTextMapRef.current.set(node, orig);
+                }
+                const trimmed = orig.trim();
+                if (!trimmed) continue;
+                const lead = orig.match(/^\s*/)?.[0] || '';
+                const trail = orig.match(/\s*$/)?.[0] || '';
+                workItems.push({ node, orig, trimmed, lead, trail });
+                if (!cache[trimmed]) {
+                    missingSet.add(trimmed);
+                }
+            }
+
+            for (const el of fields) {
+                let orig = origPlaceholderMapRef.current.get(el);
+                if (orig === undefined) {
+                    orig = el.getAttribute('placeholder') || '';
+                    if (!shouldTranslateText(orig)) continue;
+                    origPlaceholderMapRef.current.set(el, orig);
+                }
+                const trimmed = orig.trim();
+                if (!trimmed) continue;
+                placeholderItems.push({ el, trimmed });
+                if (!cache[trimmed]) {
+                    missingSet.add(trimmed);
+                }
+            }
+
+            const applyCache = () => {
+                for (const item of workItems) {
+                    if (cache[item.trimmed] && item.node.isConnected) {
+                        item.node.nodeValue = `${item.lead}${cache[item.trimmed]}${item.trail}`;
+                        translatedNodesRef.current.add(item.node);
+                    }
+                }
+                for (const item of placeholderItems) {
+                    if (cache[item.trimmed] && item.el.isConnected) {
+                        item.el.setAttribute('placeholder', cache[item.trimmed]);
+                        translatedPlaceholdersRef.current.add(item.el);
+                    }
+                }
+            };
+
+            // Apply already-cached items instantaneously (0ms!)
+            applyCache();
+
+            const missing = Array.from(missingSet);
+            if (missing.length === 0) return;
+
+            setIsTranslating(true);
+            try {
+                // Batch in chunks of 32 strings
+                for (let i = 0; i < missing.length; i += 32) {
+                    if (cancelled) return;
+                    const chunk = missing.slice(i, i + 32);
+                    const res = await fetch('/api/translate', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ language: lang, texts: chunk }),
+                        signal: controller.signal,
+                    });
+                    if (!res.ok) continue;
+                    const json = await res.json();
+                    const map = json?.translations || {};
+                    let updated = false;
+                    for (const [k, v] of Object.entries(map)) {
+                        if (v && v !== k) {
+                            cache[k] = v;
+                            updated = true;
+                        }
+                    }
+                    if (updated) {
+                        saveLangCache(lang, cache);
+                        applyCache();
+                    }
+                }
+            } catch {
+                /* aborted or offline — keep graceful fallback */
+            } finally {
+                if (!cancelled) setIsTranslating(false);
+            }
+        };
+
+        // First restore any prior language's mutations back to English before applying the new target language
+        restoreOriginals();
+        const startTimer = window.setTimeout(runTranslationPass, 120);
+
+        // Re-translate when user paginates Projects/GitHub or switches Skills tabs
+        let mutTimer = null;
+        const mainEl = document.querySelector('main');
+        let observer = null;
+        if (mainEl && typeof MutationObserver !== 'undefined') {
+            observer = new MutationObserver(() => {
+                if (mutTimer) window.clearTimeout(mutTimer);
+                mutTimer = window.setTimeout(() => {
+                    if (!cancelled) runTranslationPass();
+                }, 320);
+            });
+            observer.observe(mainEl, { childList: true, subtree: true });
+        }
+
+        return () => {
+            cancelled = true;
+            controller.abort();
+            window.clearTimeout(startTimer);
+            if (mutTimer) window.clearTimeout(mutTimer);
+            observer?.disconnect();
+        };
+    }, [lang, hydrated]);
 
     const setLang = useCallback((nextCode) => {
         setLangState(normalizeLanguageCode(nextCode));
@@ -140,6 +393,7 @@ export function SitePreferencesProvider({ children }) {
             langMeta,
             setLang,
             t,
+            isTranslating,
             a11y,
             increaseFont,
             decreaseFont,
@@ -148,7 +402,20 @@ export function SitePreferencesProvider({ children }) {
             toggleA11yFlag,
             resetAllA11y,
         }),
-        [lang, langMeta, setLang, t, a11y, increaseFont, decreaseFont, resetFont, setContrast, toggleA11yFlag, resetAllA11y]
+        [
+            lang,
+            langMeta,
+            setLang,
+            t,
+            isTranslating,
+            a11y,
+            increaseFont,
+            decreaseFont,
+            resetFont,
+            setContrast,
+            toggleA11yFlag,
+            resetAllA11y,
+        ]
     );
 
     return <SitePreferencesContext.Provider value={value}>{children}</SitePreferencesContext.Provider>;

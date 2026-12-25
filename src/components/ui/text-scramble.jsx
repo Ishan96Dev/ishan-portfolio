@@ -17,12 +17,13 @@ export const TextScramble = ({
     useEffect(() => {
         const text = children;
 
-        // WCAG 2.3.3 — if user prefers reduced motion, skip the scramble entirely
+        // WCAG 2.3.3 — skip scramble on reduced motion OR non-Latin scripts (Indic/Urdu conjuncts)
         const prefersReduced =
             typeof window !== 'undefined' &&
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const hasNonLatin = typeof text === 'string' && Array.from(text).some((ch) => ch.charCodeAt(0) > 127);
 
-        if (prefersReduced) {
+        if (prefersReduced || hasNonLatin) {
             setDisplayText(text);
             return;
         }

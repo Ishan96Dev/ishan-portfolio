@@ -16,6 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Redis } from '@upstash/redis';
 import { get as blobGet, put as blobPut } from '@vercel/blob';
+import { classifyVisitTraffic } from '@/lib/visitor-classifier';
 
 const DATA_DIR = path.join(process.cwd(), '.data');
 const DATA_FILE = path.join(DATA_DIR, 'ishan-ai-logs.json');
@@ -575,6 +576,9 @@ export async function recordPortfolioVisit({
     utmMedium = '',
     utmCampaign = '',
     screen = '',
+    viewport = '',
+    colorScheme = '',
+    cpuCores = 0,
     language = '',
     clientTimezone = '',
     clientConnection = '',
@@ -689,6 +693,9 @@ export async function recordPortfolioVisit({
             utmMedium: cleanUtmMedium,
             utmCampaign: cleanUtmCampaign,
             screen: String(screen || '').slice(0, 32),
+            viewport: String(viewport || '').slice(0, 32),
+            colorScheme: String(colorScheme || '').slice(0, 16),
+            cpuCores: Math.max(0, Math.min(128, Math.round(Number(cpuCores) || 0))),
             language: String(language || '').slice(0, 32),
             sectionsViewed: secs,
             maxScrollPct: safeScroll,
@@ -724,6 +731,9 @@ export async function recordPortfolioVisit({
         if (location && location !== 'Local / Direct') entry.location = location;
         if (timezone || clientTimezone) entry.timezone = String(timezone || clientTimezone).slice(0, 80);
         if (screen) entry.screen = String(screen).slice(0, 32);
+        if (viewport) entry.viewport = String(viewport).slice(0, 32);
+        if (colorScheme) entry.colorScheme = String(colorScheme).slice(0, 16);
+        if (cpuCores) entry.cpuCores = Math.max(0, Math.min(128, Math.round(Number(cpuCores) || 0)));
         if (language) entry.language = String(language).slice(0, 32);
         if (pageTitle) entry.pageTitle = String(pageTitle).slice(0, 140);
         if (safePages.length > 0) {
@@ -1291,4 +1301,15 @@ export async function deleteAdminRecord({ type, id }) {
     }
     await persistStore(store);
     return true;
+}
+
+export async function purgeBotVisits() {
+    const { store } = await readStore();
+    const before = store.visits.length;
+    store.visits = store.visits.filter((v) => !classifyVisitTraffic(v).isBot);
+    const removed = before - store.visits.length;
+    if (removed > 0) {
+        await persistStore(store);
+    }
+    return removed;
 }

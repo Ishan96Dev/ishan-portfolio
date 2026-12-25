@@ -1,0 +1,58 @@
+name: Feature Request
+description: Propose a new feature, UI improvement, AI capability, or integration
+title: "[Feature]: "
+labels: ["enhancement"]
+assignees:
+  - Ishan96Dev
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make this portfolio, Ishan AI assistant, or analytics dashboard even better? Share it below!
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Feature Category
+      options:
+        - Portfolio UI / Animations
+        - Ishan AI Chatbot / New Tool Call
+        - Multilingual / Localization
+        - Accessibility / GIGW 3.0
+        - Admin Analytics & Observability
+        - Developer Experience / CI/CD
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Opportunity
+      description: What user need or workflow would this improvement solve?
+      placeholder: Explain the context or limitation you noticed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how the feature should look and behave across desktop, tablet, and mobile.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any alternative designs or libraries you considered (optional).
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: willingness
+    attributes:
+      label: Contribution
+      options:
+        - label: I would be happy to help test or submit a Pull Request for this feature.
+          required: false

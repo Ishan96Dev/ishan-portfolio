@@ -52,7 +52,8 @@ import { ChatMarkdown } from './markdown-renderer';
 import { ChatWidgetRenderer } from './chat-widgets';
 import { CustomSelect } from '@/components/ui/custom-select';
 import { PreviewTooltip } from '@/components/ui/preview-tooltip';
-import { LanguageSwitcher } from '@/components/ui/language-switcher';
+import { ChatModelSelector } from './model-selector';
+import { DEFAULT_CHAT_MODEL, getChatModelMeta, normalizeChatModel } from '@/lib/chat-models';
 import { useSitePreferences } from '@/context/site-preferences-context';
 
 const THREADS_STORAGE_ID = 'ishan_ai_messenger_threads_v1';
@@ -298,6 +299,7 @@ export function IshanChatbot() {
 
     // Chat state
     const [mode, setMode] = useState('overview');
+    const [selectedModel, setSelectedModel] = useState(DEFAULT_CHAT_MODEL);
     const [threads, setThreads] = useState(() => [createEmptyThread()]);
     const [activeThreadId, setActiveThreadId] = useState('');
     const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
@@ -340,6 +342,9 @@ export function IshanChatbot() {
     // Refs
     const abortRef = useRef(null);
     const scrollEndRef = useRef(null);
+    const messagesContainerRef = useRef(null);
+    const autoScrollPinnedRef = useRef(true);
+    const streamBufferRef = useRef({ assistantId: '', token: '', thinking: '', rafId: 0 });
     const textareaRef = useRef(null);
 
     const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
@@ -354,6 +359,11 @@ export function IshanChatbot() {
                 window.localStorage.setItem(VISITOR_STORAGE_ID, vid);
             }
             setVisitorId(vid);
+
+            const savedModel = window.localStorage.getItem('ishan_ai_selected_model_v1');
+            if (savedModel) {
+                setSelectedModel(normalizeChatModel(savedModel));
+            }
 
             const rawProfile = window.localStorage.getItem(PROFILE_STORAGE_ID);
             if (rawProfile) {
@@ -394,15 +404,18 @@ export function IshanChatbot() {
         setActiveThreadId(initial.id);
     }, []);
 
-    // Persist threads
+    // Persist threads ONLY when idle (never serialize JSON to localStorage on every streamed token!)
     useEffect(() => {
-        if (!activeThreadId || threads.length === 0) return;
-        try {
-            window.localStorage.setItem(THREADS_STORAGE_ID, JSON.stringify(threads.slice(0, 12)));
-        } catch {
-            /* ignore quota errors */
-        }
-    }, [threads, activeThreadId]);
+        if (!activeThreadId || threads.length === 0 || isStreaming) return;
+        const timer = window.setTimeout(() => {
+            try {
+                window.localStorage.setItem(THREADS_STORAGE_ID, JSON.stringify(threads.slice(0, 12)));
+            } catch {
+                /* ignore quota errors */
+            }
+        }, 180);
+        return () => window.clearTimeout(timer);
+    }, [threads, activeThreadId, isStreaming]);
 
     // 2. Detect Web Speech API support
     useEffect(() => {
@@ -553,12 +566,22 @@ export function IshanChatbot() {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [isOpen, showThreadsDrawer]);
 
-    // Auto-scroll chat to bottom
+    // Smooth, zero-jank sticky bottom auto-scroll (instant direct scrollTop during streaming; respects user scroll-up)
+    const lastMessageContentLen = messages.length > 0
+        ? (messages[messages.length - 1]?.content?.length || 0) + (messages[messages.length - 1]?.thinking?.length || 0)
+        : 0;
+
     useEffect(() => {
-        if (activeTab === 'chat' && isOpen) {
-            scrollEndRef.current?.scrollIntoView({ behavior: shouldReduceMotion ? 'auto' : 'smooth' });
+        if (activeTab !== 'chat' || !isOpen) return;
+        const el = messagesContainerRef.current;
+        if (!el) return;
+        if (!autoScrollPinnedRef.current && isStreaming) return;
+        if (isStreaming || shouldReduceMotion) {
+            el.scrollTop = el.scrollHeight;
+        } else {
+            scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
         }
-    }, [messages.length, isStreaming, activeTab, isOpen, shouldReduceMotion]);
+    }, [messages.length, lastMessageContentLen, isStreaming, activeTab, isOpen, shouldReduceMotion]);
 
     // Clean up TTS & mic on close
     useEffect(() => {
@@ -815,9 +838,49 @@ export function IshanChatbot() {
                 role: 'assistant',
                 content: '',
                 thinking: '',
+                model: selectedModel,
                 tools: [],
                 widgets: [],
                 ts: Date.now(),
+            };
+            autoScrollPinnedRef.current = true;
+
+            const flushStreamBuffer = () => {
+                const buf = streamBufferRef.current;
+                if (buf.rafId) {
+                    window.cancelAnimationFrame(buf.rafId);
+                    buf.rafId = 0;
+                }
+                const pendingToken = buf.token;
+                const pendingThinking = buf.thinking;
+                if (!pendingToken && !pendingThinking) return;
+                buf.token = '';
+                buf.thinking = '';
+                updateActiveThread((t) => ({
+                    ...t,
+                    messages: t.messages.map((m) =>
+                        m.id === assistantId
+                            ? {
+                                  ...m,
+                                  thinking: pendingThinking ? (m.thinking || '') + pendingThinking : m.thinking,
+                                  content: pendingToken ? (m.content || '') + pendingToken : m.content,
+                              }
+                            : m
+                    ),
+                }));
+            };
+
+            const queueStreamDelta = (field, delta) => {
+                if (!delta) return;
+                const buf = streamBufferRef.current;
+                buf.assistantId = assistantId;
+                buf[field] += delta;
+                if (!buf.rafId) {
+                    buf.rafId = window.requestAnimationFrame(() => {
+                        buf.rafId = 0;
+                        flushStreamBuffer();
+                    });
+                }
             };
 
             const baseHistory = opts.replaceLastAssistant
@@ -856,6 +919,7 @@ export function IshanChatbot() {
                         mode,
                         activeSection,
                         language: lang,
+                        model: selectedModel,
                         sessionId: activeThreadId,
                         visitorId,
                         visitId: getVisitSessionId(),
@@ -920,18 +984,20 @@ export function IshanChatbot() {
                                 remainingDay: ev.remainingDay,
                                 model: ev.model,
                             });
+                            if (ev.model) {
+                                updateActiveThread((t) => ({
+                                    ...t,
+                                    messages: t.messages.map((m) =>
+                                        m.id === assistantId ? { ...m, model: ev.model } : m
+                                    ),
+                                }));
+                            }
                         } else if (ev.type === 'status') {
                             setStatusNote(ev.text || '');
                         } else if (ev.type === 'thinking') {
-                            updateActiveThread((t) => ({
-                                ...t,
-                                messages: t.messages.map((m) =>
-                                    m.id === assistantId
-                                        ? { ...m, thinking: (m.thinking || '') + (ev.delta || '') }
-                                        : m
-                                ),
-                            }));
+                            queueStreamDelta('thinking', ev.delta || '');
                         } else if (ev.type === 'tool_start') {
+                            flushStreamBuffer();
                             updateActiveThread((t) => ({
                                 ...t,
                                 messages: t.messages.map((m) =>
@@ -947,6 +1013,7 @@ export function IshanChatbot() {
                                 ),
                             }));
                         } else if (ev.type === 'tool_result') {
+                            flushStreamBuffer();
                             updateActiveThread((t) => ({
                                 ...t,
                                 messages: t.messages.map((m) => {
@@ -972,22 +1039,21 @@ export function IshanChatbot() {
                             }
                         } else if (ev.type === 'token') {
                             setStatusNote('');
-                            updateActiveThread((t) => ({
-                                ...t,
-                                messages: t.messages.map((m) =>
-                                    m.id === assistantId
-                                        ? { ...m, content: (m.content || '') + (ev.delta || '') }
-                                        : m
-                                ),
-                            }));
+                            queueStreamDelta('token', ev.delta || '');
                         } else if (ev.type === 'suggestions' && Array.isArray(ev.items)) {
+                            flushStreamBuffer();
                             setSuggestions(ev.items);
+                        } else if (ev.type === 'done') {
+                            flushStreamBuffer();
                         } else if (ev.type === 'error') {
+                            flushStreamBuffer();
                             setErrorBanner(ev.message || 'An error occurred.');
                         }
                     }
                 }
+                flushStreamBuffer();
             } catch (err) {
+                flushStreamBuffer();
                 if (err?.name !== 'AbortError') {
                     setErrorBanner('Connection interrupted. Please try again.');
                     updateActiveThread((t) => ({
@@ -1017,6 +1083,7 @@ export function IshanChatbot() {
             mode,
             activeSection,
             lang,
+            selectedModel,
             activeThreadId,
             visitorId,
             visitorProfile,
@@ -1283,11 +1350,16 @@ export function IshanChatbot() {
     const activeQuickPrompts = suggestions.length > 0 ? suggestions : sectionDynamicPrompts;
 
     return (
-        <div className="fixed bottom-3 right-2 sm:bottom-4 sm:right-4 2xl:bottom-5 2xl:right-5 z-[90] flex flex-col items-end gap-2 sm:gap-2.5 font-sans max-w-[calc(100vw-1rem)]">
+        <div
+            dir="ltr"
+            data-no-translate
+            className="fixed bottom-3 right-2 sm:bottom-4 sm:right-4 2xl:bottom-5 2xl:right-5 z-[90] flex flex-col items-end gap-2 sm:gap-2.5 font-sans max-w-[calc(100vw-1rem)]"
+        >
             {/* ── Proactive Section-Aware Greeting Bubble ── */}
             <AnimatePresence>
                 {!isOpen && showGreeting && (
                     <motion.div
+                        dir={langMeta.dir}
                         initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
@@ -1314,10 +1386,10 @@ export function IshanChatbot() {
                         >
                             <p className="text-[11px] font-semibold text-teal-400 flex items-center gap-1 mb-0.5">
                                 <Sparkles size={11} aria-hidden="true" />
-                                Ishan AI · Online
+                                Ishan AI · {t('heroAvailable')}
                             </p>
                             <p className="text-xs text-neutral-200 leading-snug group-hover:text-white transition-colors">
-                                {sectionMeta.greeting}
+                                {lang === 'en' ? sectionMeta.greeting : t('chatGreetingTitle')}
                             </p>
                         </button>
                     </motion.div>
@@ -1368,38 +1440,29 @@ export function IshanChatbot() {
                                     </div>
                                 </PreviewTooltip>
                                 <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
                                         <h2 className="text-sm font-bold text-neutral-100 truncate">Ishan AI</h2>
-                                        <PreviewTooltip
-                                            variant="data"
-                                            title="NVIDIA NIM Engine"
-                                            badge="Live"
-                                            description="Server-side streaming AI with multi-tool calling and strict portfolio guardrails."
-                                            side="bottom"
-                                            metrics={[
-                                                { label: 'Primary Model', value: 'z-ai/glm-5.3-flash', accent: 'text-teal-300' },
-                                                { label: 'Fast Failover', value: 'nemotron-3.5-30b', accent: 'text-blue-300' },
-                                                {
-                                                    label: 'Rate Quota',
-                                                    value: rateMeta
-                                                        ? `${rateMeta.remainingMinute}/12 min · ${rateMeta.remainingDay}/60 day`
-                                                        : '12/min · 60/day',
-                                                },
-                                            ]}
-                                        >
-                                            <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300 cursor-help">
-                                                GLM-5.3
-                                            </span>
-                                        </PreviewTooltip>
+                                        <ChatModelSelector
+                                            value={selectedModel}
+                                            disabled={isStreaming}
+                                            onChange={(nextModel) => {
+                                                const clean = normalizeChatModel(nextModel);
+                                                setSelectedModel(clean);
+                                                try {
+                                                    window.localStorage.setItem('ishan_ai_selected_model_v1', clean);
+                                                } catch {
+                                                    /* ignore */
+                                                }
+                                            }}
+                                        />
                                     </div>
-                                    <p className="text-[11px] text-neutral-400 truncate">
+                                    <p className="text-[11px] text-neutral-400 truncate mt-0.5">
                                         {t('chatAssistant')} · {t('chatViewing')} #{activeSection}
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-1">
-                                <LanguageSwitcher compact />
+                            <div className="flex items-center gap-1 shrink-0">
                                 <PreviewTooltip
                                     variant="detail"
                                     side="bottom"
@@ -1468,7 +1531,7 @@ export function IshanChatbot() {
                                     >
                                         <div className="min-w-0">
                                             <p className="text-[10px] font-semibold text-teal-400 uppercase tracking-wider">
-                                                Continue Recent Chat
+                                                {t('chatContinue')}
                                             </p>
                                             <p className="text-xs text-neutral-200 truncate">{activeThread.title}</p>
                                         </div>
@@ -1486,38 +1549,38 @@ export function IshanChatbot() {
                                             setInput('Match this Job Description against Ishan’s profile:\n');
                                             setTimeout(() => textareaRef.current?.focus(), 100);
                                         }}
-                                        className="p-2 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-teal-500/40 text-left transition-colors space-y-0.5"
+                                        className="p-2.5 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-teal-500/40 hover:bg-neutral-900 text-left transition-all space-y-0.5"
                                     >
                                         <Briefcase size={13} className="text-teal-400 mb-0.5" />
-                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">JD Fit Matcher</p>
-                                        <p className="text-[10px] text-neutral-500 truncate">Paste a JD for score</p>
+                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">{t('tileJdTitle')}</p>
+                                        <p className="text-[10px] text-neutral-500 truncate">{t('tileJdSub')}</p>
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => sendMessage('Start a guided portfolio tour starting with Ishan’s experience section.')}
-                                        className="p-2 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-blue-500/40 text-left transition-colors space-y-0.5"
+                                        onClick={() => sendMessage(sectionDynamicPrompts[2] || 'Start a guided portfolio tour starting with Ishan’s experience section.')}
+                                        className="p-2.5 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-blue-500/40 hover:bg-neutral-900 text-left transition-all space-y-0.5"
                                     >
                                         <Compass size={13} className="text-blue-400 mb-0.5" />
-                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">Guided Tour</p>
-                                        <p className="text-[10px] text-neutral-500 truncate">Walk through sections</p>
+                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">{t('tileTourTitle')}</p>
+                                        <p className="text-[10px] text-neutral-500 truncate">{t('tileTourSub')}</p>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => sendMessage('Compare Creator Nexus Studio, RelayNest, and YesBill side-by-side.')}
-                                        className="p-2 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-purple-500/40 text-left transition-colors space-y-0.5"
+                                        className="p-2.5 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-purple-500/40 hover:bg-neutral-900 text-left transition-all space-y-0.5"
                                     >
                                         <Code2 size={13} className="text-purple-400 mb-0.5" />
-                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">Compare Apps</p>
-                                        <p className="text-[10px] text-neutral-500 truncate">Live demos &amp; stacks</p>
+                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">{t('tileCompareTitle')}</p>
+                                        <p className="text-[10px] text-neutral-500 truncate">{t('tileCompareSub')}</p>
                                     </button>
                                     <a
                                         href="/Ishan_Chakraborty_Resume.pdf"
                                         download="Ishan_Chakraborty_Resume.pdf"
-                                        className="p-2 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-emerald-500/40 text-left transition-colors space-y-0.5 block"
+                                        className="p-2.5 rounded-xl bg-neutral-900/70 border border-neutral-800 hover:border-emerald-500/40 hover:bg-neutral-900 text-left transition-all space-y-0.5 block"
                                     >
                                         <FileText size={13} className="text-emerald-400 mb-0.5" />
-                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">Resume PDF</p>
-                                        <p className="text-[10px] text-neutral-500 truncate">1-click download</p>
+                                        <p className="text-[11px] font-semibold text-neutral-100 leading-tight">{t('tileResumeTitle')}</p>
+                                        <p className="text-[10px] text-neutral-500 truncate">{t('tileResumeSub')}</p>
                                     </a>
                                 </div>
 
@@ -1577,12 +1640,18 @@ export function IshanChatbot() {
                                         {VISITOR_MODES.map((m) => {
                                             const Icon = m.icon;
                                             const active = mode === m.id;
+                                            const modeLabel =
+                                                m.id === 'recruiter'
+                                                    ? t('chatModeRecruiter')
+                                                    : m.id === 'engineer'
+                                                      ? t('chatModeEngineer')
+                                                      : t('chatModeOverview');
                                             return (
                                                 <PreviewTooltip
                                                     key={m.id}
                                                     variant="detail"
                                                     side="bottom"
-                                                    title={`${m.label} Mode`}
+                                                    title={`${modeLabel}`}
                                                     description={m.desc}
                                                 >
                                                     <button
@@ -1595,7 +1664,7 @@ export function IshanChatbot() {
                                                         }`}
                                                     >
                                                         <Icon size={10} className={isExpanded ? 'inline' : 'hidden xl:inline'} aria-hidden="true" />
-                                                        {m.label}
+                                                        {modeLabel}
                                                     </button>
                                                 </PreviewTooltip>
                                             );
@@ -1890,7 +1959,7 @@ export function IshanChatbot() {
                                             <div className="space-y-2">
                                                 <div>
                                                     <label htmlFor="chatbot-checkin-name" className="block text-[10.5px] font-medium text-neutral-300 mb-0.5">
-                                                        Full Name <span className="text-rose-400">*</span>
+                                                        {t('chatFullName')} <span className="text-rose-400">*</span>
                                                     </label>
                                                     <input
                                                         id="chatbot-checkin-name"
@@ -1901,13 +1970,13 @@ export function IshanChatbot() {
                                                         autoComplete="name"
                                                         value={profileDraft.name}
                                                         onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
-                                                        placeholder="e.g. Priya Nair"
+                                                        placeholder={t('chatFullName')}
                                                         className="w-full h-9 px-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
                                                     />
                                                 </div>
                                                 <div>
                                                     <label htmlFor="chatbot-checkin-email" className="block text-[10.5px] font-medium text-neutral-300 mb-0.5">
-                                                        Email Address <span className="text-rose-400">*</span>
+                                                        {t('chatEmail')} <span className="text-rose-400">*</span>
                                                     </label>
                                                     <input
                                                         id="chatbot-checkin-email"
@@ -1923,7 +1992,7 @@ export function IshanChatbot() {
                                                 </div>
                                                 <div>
                                                     <label htmlFor="chatbot-checkin-company" className="block text-[10.5px] font-medium text-neutral-400 mb-0.5">
-                                                        Company / Role <span className="text-neutral-500">(optional)</span>
+                                                        {t('chatCompany')} <span className="text-neutral-500">{t('chatOptional')}</span>
                                                     </label>
                                                     <div className="relative">
                                                         <Building2 size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" aria-hidden="true" />
@@ -1934,7 +2003,7 @@ export function IshanChatbot() {
                                                             autoComplete="organization"
                                                             value={profileDraft.company}
                                                             onChange={(e) => setProfileDraft((p) => ({ ...p, company: e.target.value }))}
-                                                            placeholder="Company or Recruiter Team"
+                                                            placeholder={t('chatCompany')}
                                                             className="w-full h-9 pl-8 pr-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
                                                         />
                                                     </div>
@@ -1953,14 +2022,14 @@ export function IshanChatbot() {
                                                 className="w-full h-9 rounded-xl bg-gradient-to-r from-teal-500 to-blue-500 text-neutral-950 font-bold text-xs hover:brightness-110 disabled:opacity-50 transition-all"
                                             >
                                                 {savingProfile
-                                                    ? 'Verifying & Unlocking…'
+                                                    ? t('chatUnlocking')
                                                     : pendingPrompt
-                                                      ? 'Continue & Ask Question'
-                                                      : 'Unlock Ishan AI'}
+                                                      ? t('chatContinueAsk')
+                                                      : t('chatUnlock')}
                                             </button>
 
                                             <p className="text-[10px] text-neutral-500 text-center leading-tight">
-                                                Private — only visible to Ishan Chakraborty.
+                                                {t('chatPrivacyNote')}
                                             </p>
                                         </form>
                                     </div>
@@ -1968,6 +2037,12 @@ export function IshanChatbot() {
                                 <>
                                 {/* Messages Scroll Area */}
                                 <div
+                                    ref={messagesContainerRef}
+                                    onScroll={(e) => {
+                                        const el = e.currentTarget;
+                                        const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                                        autoScrollPinnedRef.current = distFromBottom < 56;
+                                    }}
                                     className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden chatbot-scroll p-3 space-y-3.5"
                                     aria-live="polite"
                                     aria-label="Chat messages"
@@ -1976,15 +2051,15 @@ export function IshanChatbot() {
                                         <div className="py-4 space-y-3">
                                             <div className="p-3.5 rounded-2xl bg-neutral-900/80 border border-neutral-800 space-y-1.5">
                                                 <p className="text-xs font-semibold text-neutral-100">
-                                                    Ask Ishan AI anything about his career &amp; builds
+                                                    {t('chatEmptyTitle')}
                                                 </p>
                                                 <p className="text-[11.5px] text-neutral-400 leading-relaxed">
-                                                    Try typing <code className="px-1 py-0.5 rounded bg-white/10 text-teal-300 font-mono">/</code> for slash commands, tap the mic to speak, paste a Job Description for an instant fit meter, or pick a prompt below.
+                                                    {t('chatEmptyBody')}
                                                 </p>
                                             </div>
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500 inline-flex items-center gap-1.5">
-                                                    Prompts for #{activeSection}
+                                                    {t('chatSuggestedFor')} #{activeSection}
                                                     {isAiGeneratedPrompts && (
                                                         <span className="text-[9.5px] px-1.5 py-0.5 rounded-full bg-teal-500/15 text-teal-300 normal-case">
                                                             AI
@@ -1998,7 +2073,7 @@ export function IshanChatbot() {
                                                     className="inline-flex items-center gap-1 text-[10.5px] text-teal-400 hover:text-teal-300 disabled:opacity-50"
                                                 >
                                                     <RefreshCw size={10} className={loadingAiPrompts ? 'animate-spin' : ''} />
-                                                    Refresh
+                                                    {t('chatAiRefresh')}
                                                 </button>
                                             </div>
                                             <div className="flex flex-wrap gap-1.5">
@@ -2078,7 +2153,7 @@ export function IshanChatbot() {
 
                                                                 {/* 3. Main Markdown Answer */}
                                                                 {msg.content ? (
-                                                                    <ChatMarkdown content={msg.content} />
+                                                                    <ChatMarkdown content={msg.content} isStreaming={msgStreaming} />
                                                                 ) : msgStreaming ? (
                                                                     <div className="flex items-center gap-2 text-xs text-neutral-400 py-1">
                                                                         <span className="flex gap-1">
@@ -2165,6 +2240,14 @@ export function IshanChatbot() {
                                                                             </div>
 
                                                                             <div className="flex items-center gap-1.5">
+                                                                                {msg.model && (
+                                                                                    <span
+                                                                                        title={msg.model}
+                                                                                        className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-white/[0.04] border border-neutral-800 text-neutral-400"
+                                                                                    >
+                                                                                        {getChatModelMeta(msg.model).shortLabel}
+                                                                                    </span>
+                                                                                )}
                                                                                 {fbState?.saved && (
                                                                                     <span className="text-[10px] text-emerald-400 font-medium">
                                                                                         Saved ✓
@@ -2437,7 +2520,7 @@ export function IshanChatbot() {
                                                 ? `${input.length}/4000`
                                                 : rateMeta && rateMeta.remainingMinute <= 4
                                                   ? `${rateMeta.remainingMinute} msgs left this min`
-                                                  : `Signed in as ${visitorProfile.name}`}
+                                                  : `${t('chatSignedInAs')} ${visitorProfile.name}`}
                                         </span>
                                     </div>
                                 </div>
@@ -2452,7 +2535,7 @@ export function IshanChatbot() {
                         {activeTab === 'contact' && (
                             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden chatbot-scroll p-3 space-y-2">
                                 <div className="rounded-xl bg-[#10131b] border border-neutral-800 p-2.5 space-y-1.5">
-                                    <p className="text-[11.5px] font-bold text-neutral-100">Direct Channels</p>
+                                    <p className="text-[11.5px] font-bold text-neutral-100">{t('chatDirectChannels')}</p>
                                     <div className="flex flex-wrap gap-1.5">
                                         <PreviewTooltip
                                             variant="detail"
@@ -2525,7 +2608,7 @@ export function IshanChatbot() {
                                 </div>
 
                                 <form onSubmit={handleContactSubmit} className="space-y-2">
-                                    <p className="text-[11.5px] font-bold text-neutral-100">Send Ishan a Message</p>
+                                    <p className="text-[11.5px] font-bold text-neutral-100">{t('chatSendMsg')}</p>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                         <input
                                             type="text"
@@ -2533,8 +2616,8 @@ export function IshanChatbot() {
                                             maxLength={100}
                                             value={contactForm.name}
                                             onChange={(e) => setContactForm((f) => ({ ...f, name: e.target.value }))}
-                                            placeholder="Your Name"
-                                            aria-label="Your Name"
+                                            placeholder={t('chatFullName')}
+                                            aria-label={t('chatFullName')}
                                             className="w-full h-9 px-3 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                         />
                                         <input
@@ -2543,8 +2626,8 @@ export function IshanChatbot() {
                                             maxLength={200}
                                             value={contactForm.email}
                                             onChange={(e) => setContactForm((f) => ({ ...f, email: e.target.value }))}
-                                            placeholder="Your Email"
-                                            aria-label="Your Email"
+                                            placeholder={t('chatEmail')}
+                                            aria-label={t('chatEmail')}
                                             className="w-full h-9 px-3 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                         />
                                     </div>
@@ -2554,8 +2637,8 @@ export function IshanChatbot() {
                                         maxLength={120}
                                         value={contactForm.company}
                                         onChange={(e) => setContactForm((f) => ({ ...f, company: e.target.value }))}
-                                        placeholder="Company / Organization (optional)"
-                                        aria-label="Company (optional)"
+                                        placeholder={`${t('chatCompany')} ${t('chatOptional')}`}
+                                        aria-label={t('chatCompany')}
                                         className="w-full h-9 px-3 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                     />
 
@@ -2573,7 +2656,7 @@ export function IshanChatbot() {
                                         maxLength={1500}
                                         value={contactForm.message}
                                         onChange={(e) => setContactForm((f) => ({ ...f, message: e.target.value }))}
-                                        placeholder="Share role details, project scope, or a quick note…"
+                                        placeholder={t('chatMsgPlaceholder')}
                                         aria-label="Message"
                                         className="w-full px-3 py-1.5 rounded-xl bg-neutral-900/90 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 resize-none focus:outline-none focus:border-teal-500/60"
                                     />
@@ -2594,7 +2677,7 @@ export function IshanChatbot() {
                                         className="w-full h-9 rounded-xl bg-teal-500 text-neutral-950 font-bold text-xs hover:bg-teal-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
                                     >
                                         <Mail size={13} />
-                                        {contactSending ? 'Saving & Opening Email…' : 'Send & Open Email'}
+                                        {contactSending ? 'Saving & Opening Email…' : t('chatSendBtn')}
                                     </button>
                                 </form>
                             </div>

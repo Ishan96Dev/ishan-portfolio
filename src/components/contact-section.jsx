@@ -127,14 +127,14 @@ export function ContactSection() {
                     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                         {/* WCAG 1.3.1, 3.3.2 — visible label via sr-only (placeholder still shown visually) */}
                         <div>
-                            <label htmlFor="contact-name" className="sr-only">Your Name</label>
+                            <label htmlFor="contact-name" className="sr-only">{t('chatFullName')}</label>
                             <input
                                 id="contact-name"
                                 type="text"
                                 name="name"
                                 value={formData.name}
                                 onChange={handleChange}
-                                placeholder="Your Name"
+                                placeholder={t('chatFullName')}
                                 maxLength={100}
                                 autoComplete="name"
                                 required
@@ -147,14 +147,14 @@ export function ContactSection() {
                             />
                         </div>
                         <div>
-                            <label htmlFor="contact-email" className="sr-only">Your Email</label>
+                            <label htmlFor="contact-email" className="sr-only">{t('chatEmail')}</label>
                             <input
                                 id="contact-email"
                                 type="email"
                                 name="email"
                                 value={formData.email}
                                 onChange={handleChange}
-                                placeholder="Your Email"
+                                placeholder={t('chatEmail')}
                                 maxLength={254}
                                 autoComplete="email"
                                 required
@@ -168,13 +168,13 @@ export function ContactSection() {
                             />
                         </div>
                         <div>
-                            <label htmlFor="contact-message" className="sr-only">Your Message</label>
+                            <label htmlFor="contact-message" className="sr-only">{t('chatMsgPlaceholder')}</label>
                             <textarea
                                 id="contact-message"
                                 name="message"
                                 value={formData.message}
                                 onChange={handleChange}
-                                placeholder="Your Message"
+                                placeholder={t('chatMsgPlaceholder')}
                                 rows={4}
                                 maxLength={2000}
                                 required

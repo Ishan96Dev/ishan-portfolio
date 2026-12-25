@@ -23,6 +23,28 @@ export const LANGUAGE_MAP = Object.fromEntries(SUPPORTED_LANGUAGES.map((l) => [l
 
 export const VALID_LANGUAGE_CODES = new Set(SUPPORTED_LANGUAGES.map((l) => l.code));
 
+export const SCRIPT_REGEX_MAP = {
+    en: /[A-Za-z]{3,}/,
+    hi: /[\u0900-\u097F]{3,}/,
+    mr: /[\u0900-\u097F]{3,}/,
+    gu: /[\u0A80-\u0AFF]{3,}/,
+    bn: /[\u0980-\u09FF]{3,}/,
+    kn: /[\u0C80-\u0CFF]{3,}/,
+    ta: /[\u0B80-\u0BFF]{3,}/,
+    te: /[\u0C00-\u0C7F]{3,}/,
+    pa: /[\u0A00-\u0A7F]{3,}/,
+    ml: /[\u0D00-\u0D7F]{3,}/,
+    or: /[\u0B00-\u0B7F]{3,}/,
+    as: /[\u0980-\u09FF]{3,}/,
+    ur: /[\u0600-\u06FF]{3,}/,
+};
+
+export function hasNativeScript(text, langCode) {
+    const re = SCRIPT_REGEX_MAP[normalizeLanguageCode(langCode)];
+    if (!re) return true;
+    return re.test(String(text || ''));
+}
+
 export function normalizeLanguageCode(code) {
     const clean = String(code || 'en').trim().toLowerCase().slice(0, 5);
     return VALID_LANGUAGE_CODES.has(clean) ? clean : 'en';

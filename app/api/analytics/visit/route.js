@@ -2,12 +2,13 @@ import { NextResponse } from 'next/server';
 import { getClientIp, validateOrigin, sanitizeText } from '@/lib/chat-security';
 import { extractVisitorMeta, recordPortfolioVisit } from '@/lib/chat-store';
 import { resolveNetworkIntel } from '@/lib/network-intel';
+import { classifyVisitTraffic } from '@/lib/visitor-classifier';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const BOT_UA_PATTERN =
-    /googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|semrushbot|ahrefsbot|mj12bot|dotbot|facebookexternalhit|twitterbot|linkedinbot|whatsapp|applebot|petalbot/i;
+    /googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|semrushbot|ahrefsbot|mj12bot|dotbot|facebookexternalhit|twitterbot|linkedinbot|whatsapp|applebot|petalbot|headlesschrome|playwright|puppeteer|phantomjs|lighthouse|vercel-screenshot|prerender|uptime|pingdom|checkly|statuscake|datadog|gptbot|claudebot|bytespider|ccbot|curl\/|wget\/|python-requests/i;
 
 // Dedicated lightweight per-IP sliding window for visit beacons (max 90/hr)
 const visitRateBuckets = globalThis.__ishanVisitRateBuckets || new Map();
@@ -74,6 +75,30 @@ export async function POST(request) {
             : net.geoFallback?.location || meta.location;
     const resolvedTimezone = meta.timezone || net.geoFallback?.timezone || '';
 
+    const visitCandidate = {
+        rawUserAgent: ua,
+        userAgent: meta.userAgent,
+        browser: meta.browser,
+        os: meta.os,
+        screen: sanitizeText(body?.screen || '', 32),
+        durationSec: Number(body?.durationSec || 0),
+        maxScrollPct: Number(body?.maxScrollPct || 0),
+        events: Array.isArray(body?.events) ? body.events : [],
+        usedChatbot: Boolean(body?.usedChatbot),
+        visitorName: sanitizeText(body?.visitorName || '', 120),
+        visitorEmail: sanitizeText(body?.visitorEmail || '', 254),
+        reverseDns: net.reverseDns,
+        isp: net.isp,
+        org: net.org,
+        asn: net.asn,
+        networkDomain: net.networkDomain,
+    };
+    const trafficClass = classifyVisitTraffic(visitCandidate);
+    // Drop zero-engagement AWS EC2 / cloud headless preview crawlers right at ingestion
+    if (trafficClass.isBot) {
+        return NextResponse.json({ ok: true, skipped: 'automated_crawler', reason: trafficClass.botReason }, { status: 200 });
+    }
+
     const saved = await recordPortfolioVisit({
         visitId: sanitizeText(body?.visitId || '', 80),
         visitorId: sanitizeText(body?.visitorId || '', 80),
@@ -86,6 +111,9 @@ export async function POST(request) {
         utmMedium: sanitizeText(body?.utmMedium || '', 80),
         utmCampaign: sanitizeText(body?.utmCampaign || '', 80),
         screen: sanitizeText(body?.screen || '', 32),
+        viewport: sanitizeText(body?.viewport || '', 32),
+        colorScheme: sanitizeText(body?.colorScheme || '', 16),
+        cpuCores: Number(body?.cpuCores || 0),
         language: sanitizeText(body?.language || '', 32),
         clientTimezone: sanitizeText(body?.timezone || '', 80),
         clientConnection: sanitizeText(body?.clientConnection || '', 80),

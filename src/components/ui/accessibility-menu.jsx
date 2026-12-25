@@ -19,9 +19,8 @@ import { useSitePreferences } from '@/context/site-preferences-context';
 
 /**
  * GIGW 3.0 & WCAG 2.1 AA+ Accessibility Utility Dropdown.
- * Provides live Font Size scaling (A- / Reset / A+), High Contrast / Grayscale / Invert,
- * Link Highlighting, Readable Spacing, Pause Animations, Strong Focus Ring, and
- * direct Screen Reader Access documentation link.
+ * Widened to w-80 so all controls render with zero label truncation, with smooth
+ * spring entrance animations and zero sluggish layout reflows.
  */
 export function AccessibilityMenu({ compact = false, align = 'right', className = '' }) {
     const {
@@ -66,22 +65,24 @@ export function AccessibilityMenu({ compact = false, align = 'right', className 
     }, [open]);
 
     const alignCls = align === 'left' ? 'left-0' : 'right-0';
+    const tapAnim = shouldReduceMotion ? undefined : { scale: 0.96 };
 
     return (
-        <div ref={rootRef} className={`relative inline-flex ${className}`}>
-            <button
+        <div ref={rootRef} data-no-translate className={`relative inline-flex ${className}`}>
+            <motion.button
                 type="button"
                 aria-expanded={open}
                 aria-controls={panelId}
                 aria-label={t('a11yLabel')}
                 title={t('a11yLabel')}
+                whileTap={tapAnim}
                 onClick={() => setOpen((v) => !v)}
-                className={`relative inline-flex items-center justify-center rounded-full border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                className={`relative inline-flex items-center justify-center rounded-full border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
                     compact ? 'w-7 h-7' : 'w-8 h-8'
                 } ${
                     open || hasCustomA11y
-                        ? 'bg-teal-500/20 border-teal-500/50 text-teal-300'
-                        : 'bg-white/[0.05] border-white/10 text-neutral-200 hover:border-teal-500/45 hover:text-teal-300'
+                        ? 'bg-teal-500/20 border-teal-400/60 text-teal-300 shadow-[0_0_16px_rgba(20,184,166,0.25)]'
+                        : 'bg-white/[0.05] border-white/10 text-neutral-200 hover:border-teal-500/50 hover:text-teal-300 hover:bg-teal-500/10'
                 }`}
             >
                 <Accessibility size={compact ? 14 : 16} aria-hidden="true" />
@@ -91,7 +92,7 @@ export function AccessibilityMenu({ compact = false, align = 'right', className 
                         aria-hidden="true"
                     />
                 )}
-            </button>
+            </motion.button>
 
             <AnimatePresence>
                 {open && (
@@ -99,77 +100,83 @@ export function AccessibilityMenu({ compact = false, align = 'right', className 
                         id={panelId}
                         role="dialog"
                         aria-label={t('a11yLabel')}
-                        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -6, scale: 0.97 }}
+                        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -8, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.97 }}
-                        transition={{ duration: 0.14 }}
-                        className={`absolute top-full ${alignCls} mt-2 z-[150] w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-neutral-700/90 bg-[#0b0f17] p-3.5 shadow-[0_22px_60px_rgba(0,0,0,0.9)] ring-1 ring-white/5 space-y-3.5`}
+                        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
+                        transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.7 }}
+                        className={`absolute top-full ${alignCls} mt-2.5 z-[160] w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-neutral-700/90 bg-[#0b0f17]/95 backdrop-blur-xl p-4 shadow-[0_24px_64px_rgba(0,0,0,0.92)] ring-1 ring-teal-500/15 space-y-4`}
                     >
                         {/* Header */}
-                        <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
-                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-100">
-                                <Accessibility size={14} className="text-teal-400" aria-hidden="true" />
+                        <div className="flex items-center justify-between pb-2.5 border-b border-neutral-800">
+                            <span className="inline-flex items-center gap-2 text-xs font-bold text-neutral-100">
+                                <span className="w-6 h-6 rounded-lg bg-teal-500/15 border border-teal-500/35 flex items-center justify-center text-teal-400">
+                                    <Accessibility size={13} aria-hidden="true" />
+                                </span>
                                 {t('a11yLabel')}
                             </span>
                             {hasCustomA11y && (
-                                <button
+                                <motion.button
                                     type="button"
+                                    whileTap={tapAnim}
                                     onClick={resetAllA11y}
-                                    className="inline-flex items-center gap-1 text-[10.5px] text-rose-300 hover:text-rose-200 font-medium"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-[10.5px] text-rose-300 hover:bg-rose-500/20 font-medium transition-colors"
                                 >
                                     <RotateCcw size={11} aria-hidden="true" />
                                     {t('a11yResetAll')}
-                                </button>
+                                </motion.button>
                             )}
                         </div>
 
-                        {/* Font Size (GIGW A+ / Reset / A-) */}
-                        <div className="space-y-1.5">
+                        {/* Font Size (GIGW A- / Reset / A+) */}
+                        <div className="space-y-2">
                             <div className="flex items-center justify-between text-[11px]">
                                 <span className="font-semibold text-neutral-300 inline-flex items-center gap-1.5">
                                     <Type size={12} className="text-cyan-400" aria-hidden="true" />
                                     {t('a11yFontSize')}
                                 </span>
-                                <span className="font-mono text-[10.5px] px-1.5 py-0.5 rounded bg-neutral-900 border border-neutral-800 text-teal-300 tabular-nums">
+                                <span className="font-mono text-[10.5px] px-2 py-0.5 rounded-md bg-teal-500/10 border border-teal-500/25 text-teal-300 tabular-nums">
                                     {a11y.fontScale}%
                                 </span>
                             </div>
                             <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={t('a11yFontSize')}>
-                                <button
+                                <motion.button
                                     type="button"
+                                    whileTap={tapAnim}
                                     onClick={decreaseFont}
                                     disabled={a11y.fontScale <= 85}
                                     aria-label="Decrease font size"
-                                    className="py-1.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-bold text-neutral-200 hover:border-teal-500/50 hover:text-teal-300 disabled:opacity-40 transition-colors"
+                                    className="py-2 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-bold text-neutral-200 hover:border-teal-500/50 hover:text-teal-300 hover:bg-teal-500/[0.06] disabled:opacity-40 transition-all"
                                 >
                                     A-
-                                </button>
-                                <button
+                                </motion.button>
+                                <motion.button
                                     type="button"
+                                    whileTap={tapAnim}
                                     onClick={resetFont}
                                     aria-label="Reset font size"
-                                    className={`py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                                    className={`py-2 rounded-xl border text-xs font-semibold transition-all ${
                                         a11y.fontScale === 100
-                                            ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
+                                            ? 'bg-gradient-to-r from-teal-500/20 to-cyan-500/10 border-teal-500/45 text-teal-200 shadow-[0_0_12px_rgba(20,184,166,0.16)]'
                                             : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-700'
                                     }`}
                                 >
                                     {t('a11yReset')}
-                                </button>
-                                <button
+                                </motion.button>
+                                <motion.button
                                     type="button"
+                                    whileTap={tapAnim}
                                     onClick={increaseFont}
                                     disabled={a11y.fontScale >= 130}
                                     aria-label="Increase font size"
-                                    className="py-1.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-bold text-neutral-200 hover:border-teal-500/50 hover:text-teal-300 disabled:opacity-40 transition-colors"
+                                    className="py-2 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-bold text-neutral-200 hover:border-teal-500/50 hover:text-teal-300 hover:bg-teal-500/[0.06] disabled:opacity-40 transition-all"
                                 >
                                     A+
-                                </button>
+                                </motion.button>
                             </div>
                         </div>
 
                         {/* Contrast & Vision Modes */}
-                        <div className="space-y-1.5">
+                        <div className="space-y-2">
                             <span className="font-semibold text-[11px] text-neutral-300 inline-flex items-center gap-1.5">
                                 <Contrast size={12} className="text-amber-400" aria-hidden="true" />
                                 {t('a11yContrast')}
@@ -181,25 +188,26 @@ export function AccessibilityMenu({ compact = false, align = 'right', className 
                                     { id: 'grayscale', label: t('a11yGrayscale') },
                                     { id: 'invert', label: t('a11yInvert') },
                                 ].map((opt) => (
-                                    <button
+                                    <motion.button
                                         key={opt.id}
                                         type="button"
+                                        whileTap={tapAnim}
                                         aria-pressed={a11y.contrast === opt.id}
                                         onClick={() => setContrast(opt.id)}
-                                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-medium transition-colors truncate ${
+                                        className={`px-3 py-2 rounded-xl border text-[11.5px] font-medium transition-all ${
                                             a11y.contrast === opt.id
-                                                ? 'bg-teal-500/15 border-teal-500/45 text-teal-200 font-semibold'
-                                                : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-700'
+                                                ? 'bg-gradient-to-r from-teal-500/20 to-cyan-500/10 border-teal-500/45 text-teal-200 font-semibold shadow-[0_0_12px_rgba(20,184,166,0.16)]'
+                                                : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-700 hover:bg-white/[0.04]'
                                         }`}
                                     >
                                         {opt.label}
-                                    </button>
+                                    </motion.button>
                                 ))}
                             </div>
                         </div>
 
                         {/* Reading & Navigation Aids */}
-                        <div className="space-y-1.5">
+                        <div className="space-y-2">
                             <span className="font-semibold text-[11px] text-neutral-300 inline-flex items-center gap-1.5">
                                 <Eye size={12} className="text-purple-400" aria-hidden="true" />
                                 {t('a11yReadingAids')}
@@ -214,36 +222,39 @@ export function AccessibilityMenu({ compact = false, align = 'right', className 
                                     const Icon = item.icon;
                                     const active = Boolean(a11y[item.key]);
                                     return (
-                                        <button
+                                        <motion.button
                                             key={item.key}
                                             type="button"
+                                            whileTap={tapAnim}
                                             aria-pressed={active}
                                             onClick={() => toggleA11yFlag(item.key)}
-                                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium transition-colors text-left ${
+                                            className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-medium transition-all text-left leading-tight ${
                                                 active
-                                                    ? 'bg-teal-500/15 border-teal-500/45 text-teal-200'
-                                                    : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-700'
+                                                    ? 'bg-gradient-to-r from-teal-500/20 to-cyan-500/10 border-teal-500/45 text-teal-200 shadow-[0_0_12px_rgba(20,184,166,0.16)]'
+                                                    : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-700 hover:bg-white/[0.04]'
                                             }`}
                                         >
-                                            <Icon size={12} className="shrink-0" aria-hidden="true" />
-                                            <span className="truncate">{item.label}</span>
-                                        </button>
+                                            <Icon size={13} className="shrink-0" aria-hidden="true" />
+                                            <span>{item.label}</span>
+                                        </motion.button>
                                     );
                                 })}
                             </div>
                         </div>
 
                         {/* GIGW 3.0 Screen Reader Access Link */}
-                        <div className="pt-2 border-t border-neutral-800 flex items-center justify-between">
+                        <div className="pt-2.5 border-t border-neutral-800 flex items-center justify-between">
                             <Link
                                 href="/accessibility-statement"
                                 onClick={() => setOpen(false)}
-                                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-teal-400 hover:text-teal-300 transition-colors"
+                                className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-teal-400 hover:text-teal-300 transition-colors"
                             >
-                                <Volume2 size={12} aria-hidden="true" />
+                                <Volume2 size={13} aria-hidden="true" />
                                 {t('a11yScreenReader')}
                             </Link>
-                            <span className="text-[10px] text-neutral-500 font-mono">WCAG 2.1 AA</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.04] border border-neutral-800 text-neutral-400 font-mono">
+                                WCAG 2.1 AA
+                            </span>
                         </div>
                     </motion.div>
                 )}

@@ -5,9 +5,7 @@
 @layer base {
   :root {
     --background: 0 0% 4%;
-    /* #0a0a0a */
     --foreground: 0 0% 93%;
-    /* #ededed */
 
     --card: 0 0% 4%;
     --card-foreground: 0 0% 93%;
@@ -16,11 +14,9 @@
     --popover-foreground: 0 0% 93%;
 
     --primary: 210 100% 50%;
-    /* Cyan/Blue accent */
     --primary-foreground: 0 0% 100%;
 
     --secondary: 270 50% 40%;
-    /* Purple accent */
     --secondary-foreground: 0 0% 100%;
 
     --muted: 240 4% 16%;
@@ -33,7 +29,6 @@
     --destructive-foreground: 0 0% 98%;
 
     --border: 240 4% 16%;
-    /* #292929 - Zinc 800ish */
     --input: 240 4% 16%;
     --ring: 240 5% 65%;
 
@@ -59,7 +54,6 @@
   }
 }
 
-/* Custom Utilities for cinematic feel */
 .glass {
   @apply bg-background/50 backdrop-blur-md border border-white/10;
 }
@@ -68,10 +62,10 @@
   font-family: var(--font-space-grotesk), monospace;
 }
 
-/* Custom Scrollbar - Modern Theme */
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -80,31 +74,13 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(
-    180deg,
-    hsl(180, 100%, 40%) 0%,
-    hsl(210, 100%, 50%) 100%
-  );
+  background: linear-gradient(180deg, hsl(180, 100%, 40%) 0%, hsl(210, 100%, 50%) 100%);
   border-radius: 6px;
   border: 2px solid hsl(0, 0%, 4%);
-  transition: all 0.3s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(
-    180deg,
-    hsl(180, 100%, 45%) 0%,
-    hsl(210, 100%, 55%) 100%
-  );
-  box-shadow: 0 0 10px rgba(20, 184, 166, 0.5);
-}
-
-::-webkit-scrollbar-thumb:active {
-  background: linear-gradient(
-    180deg,
-    hsl(180, 100%, 35%) 0%,
-    hsl(210, 100%, 45%) 100%
-  );
+  background: linear-gradient(180deg, hsl(180, 100%, 45%) 0%, hsl(210, 100%, 55%) 100%);
 }
 
 * {
@@ -116,7 +92,7 @@ html {
   scroll-behavior: smooth;
 }
 
-/* Slim, subtle scrollbar for the Ishan AI messenger & inner panels */
+/* Slim, subtle scrollbar for Ishan AI messenger & inner panels */
 .chatbot-scroll {
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
@@ -142,31 +118,64 @@ html {
   background: rgba(20, 184, 166, 0.6);
 }
 
-/* ─── GIGW 3.0 & WCAG 2.1 AA+ Accessibility Utility Modes ─────────────────── */
+/* Shimmer highlight animation for modern progress bars & chart accents */
+@keyframes barShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-bar-shimmer {
+  animation: barShimmer 2.8s ease-in-out infinite;
+}
+
+/* ─── GIGW 3.0 & WCAG 2.1 AA+ Accessibility Utility Modes (Zero GPU-jank!) ─── */
+/* Instant snap while switching a11y preferences so font scaling / spacing never lag */
+html.a11y-instant *,
+html.a11y-instant *::before,
+html.a11y-instant *::after {
+  transition: none !important;
+}
+
+/* High contrast via crisp CSS variables & borders — NO full-viewport filter repaint! */
 html.a11y-high-contrast {
   --background: 0 0% 0%;
   --foreground: 0 0% 100%;
-  --muted-foreground: 0 0% 88%;
+  --muted-foreground: 0 0% 90%;
   --border: 52 100% 55%;
-  filter: contrast(1.22);
+}
+
+html.a11y-high-contrast body {
+  background-color: #000000 !important;
+  color: #ffffff !important;
 }
 
 html.a11y-high-contrast a,
 html.a11y-high-contrast button {
-  border-color: rgba(250, 204, 21, 0.7) !important;
+  border-color: rgba(250, 204, 21, 0.72) !important;
 }
 
-html.a11y-grayscale {
+html.a11y-high-contrast p,
+html.a11y-high-contrast li {
+  color: #f5f5f5;
+}
+
+/* Scoped visual filters on main/footer (never on <html>, so position:fixed stays rock-solid & smooth!) */
+html.a11y-grayscale main,
+html.a11y-grayscale footer {
   filter: grayscale(1);
 }
 
-html.a11y-invert {
+html.a11y-invert main,
+html.a11y-invert footer {
   filter: invert(1) hue-rotate(180deg);
 }
 
-html.a11y-invert img,
-html.a11y-invert video,
-html.a11y-invert svg[role="img"] {
+html.a11y-invert main img,
+html.a11y-invert main video {
   filter: invert(1) hue-rotate(180deg);
 }
 
@@ -176,9 +185,14 @@ html.a11y-underline-links a {
   text-underline-offset: 3px !important;
 }
 
-html.a11y-readable-spacing body {
-  letter-spacing: 0.04em;
-  word-spacing: 0.12em;
+/* Scoped cleanly to readable prose so icons/navbars/buttons stay crisp and 60fps */
+html.a11y-readable-spacing main p,
+html.a11y-readable-spacing main li,
+html.a11y-readable-spacing article p,
+html.a11y-readable-spacing article li,
+html.a11y-readable-spacing footer p {
+  letter-spacing: 0.03em;
+  word-spacing: 0.09em;
   line-height: 1.75;
 }
 
@@ -195,6 +209,17 @@ html.a11y-reduce-motion *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+/* Hide legacy OS numeric spin buttons everywhere in favor of custom steppers */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 /* Reduced motion — respect OS-level preference (WCAG 2.3.3) */

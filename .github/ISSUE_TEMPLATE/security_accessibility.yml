@@ -1,0 +1,48 @@
+name: Accessibility / GIGW / Compliance Report
+description: Report a WCAG 2.1 AA, GIGW 3.0, keyboard navigation, screen reader, or non-sensitive security hardening suggestion
+title: "[A11y / Compliance]: "
+labels: ["accessibility", "compliance"]
+assignees:
+  - Ishan96Dev
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Security Note:** For **sensitive or exploitable security vulnerabilities**, please do **NOT** open a public issue. Follow [`SECURITY.md`](../../SECURITY.md) or email `ishanchakraborty2496@gmail.com` privately.
+
+  - type: dropdown
+    id: standard
+    attributes:
+      label: Compliance Standard
+      options:
+        - WCAG 2.1 AA (Keyboard / Contrast / Screen Reader / Focus)
+        - GIGW 3.0 (Government of India Web Guidelines)
+        - RTL / Multilingual Typography (13 Languages)
+        - Security Headers / CSP / Hardening (Non-sensitive)
+        - Performance / Core Web Vitals
+    validations:
+      required: true
+
+  - type: input
+    id: route
+    attributes:
+      label: Affected Page or Component
+      placeholder: "e.g., /, /privacy-policy, /accessibility-statement, Ishan AI Chatbot"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Observation & Impact
+      description: Describe the barrier, assistive technology used (NVDA, VoiceOver, JAWS, keyboard-only), or scan finding.
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested Remediation
+      description: Recommended fix or WCAG success criterion reference (optional).
+    validations:
+      required: false

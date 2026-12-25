@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://ishan-portfolio-blond.vercel.app/security-policy
+    about: Please disclose sensitive security vulnerabilities responsibly via our Security Policy rather than a public issue.
+  - name: Live Portfolio Website
+    url: https://ishan-portfolio-blond.vercel.app
+    about: Explore the live Next.js 16 deployment, 13-language switcher, GIGW 3.0 tools, and Ishan AI assistant.
+  - name: Direct Contact & Hiring Inquiries
+    url: mailto:ishanchakraborty2496@gmail.com
+    about: Reach Ishan Chakraborty directly for FinTech, AI/ML, Full Stack, or QA opportunities.

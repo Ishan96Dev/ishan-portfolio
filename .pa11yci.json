@@ -1,12 +1,23 @@
 {
-  "standard": "WCAG2AA",
-  "reporters": ["cli"],
-  "timeout": 60000,
-  "wait": 2000,
+  "defaults": {
+    "standard": "WCAG2AA",
+    "timeout": 30000,
+    "wait": 400,
+    "chromeLaunchConfig": {
+      "args": [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage"
+      ]
+    }
+  },
   "urls": [
-    "http://localhost:3000"
-  ],
-  "ignore": [
-    "WCAG2AA.Principle1.Guideline1_4.1_4_3.G18.Fail"
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:3000/privacy-policy",
+    "http://127.0.0.1:3000/terms",
+    "http://127.0.0.1:3000/disclaimer",
+    "http://127.0.0.1:3000/accessibility-statement",
+    "http://127.0.0.1:3000/security-policy",
+    "http://127.0.0.1:3000/sitemap"
   ]
 }

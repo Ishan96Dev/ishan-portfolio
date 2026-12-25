@@ -140,6 +140,10 @@ export function PortfolioVisitTracker() {
     useEffect(() => {
         if (typeof window === 'undefined') return;
         if (window.location.pathname.startsWith('/admin')) return;
+        // Skip automated headless browser crawlers / screenshot bots (Playwright, Puppeteer, preview scrapers)
+        if (navigator.webdriver || /HeadlessChrome|PhantomJS|Playwright|Puppeteer/i.test(navigator.userAgent || '')) {
+            return;
+        }
 
         startedAtRef.current = Date.now();
         idsRef.current = getOrCreateIds();
@@ -152,7 +156,10 @@ export function PortfolioVisitTracker() {
         const utmCampaign = params.get('utm_campaign') || '';
         const referrer = document.referrer || '';
         const screenStr = `${window.screen?.width || 0}x${window.screen?.height || 0}`;
+        const viewportStr = `${window.innerWidth || 0}x${window.innerHeight || 0}`;
         const language = navigator.language || '';
+        const cpuCores = typeof navigator.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : 0;
+        const colorScheme = window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'Light' : 'Dark';
         let timezone = '';
         try {
             timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -176,6 +183,9 @@ export function PortfolioVisitTracker() {
                 utmMedium,
                 utmCampaign,
                 screen: screenStr,
+                viewport: viewportStr,
+                cpuCores,
+                colorScheme,
                 language,
                 timezone,
                 clientConnection: readClientConnection(),

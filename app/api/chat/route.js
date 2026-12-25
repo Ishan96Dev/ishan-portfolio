@@ -16,17 +16,19 @@ import {
 } from '@/lib/chat-tools';
 import { extractVisitorMeta, recordChatTurn } from '@/lib/chat-store';
 import { resolveNetworkIntel } from '@/lib/network-intel';
+import { hasNativeScript, getLanguageMeta } from '@/lib/languages';
+import { DEFAULT_CHAT_MODEL, FAST_CHAT_MODEL, getChatModelMeta } from '@/lib/chat-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-const DEFAULT_MODEL = process.env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash';
-const FALLBACK_MODEL = process.env.NVIDIA_FALLBACK_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b';
+const DEFAULT_MODEL = DEFAULT_CHAT_MODEL;
+const FALLBACK_MODEL = FAST_CHAT_MODEL;
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 3;
-const PRIMARY_CONNECT_TIMEOUT_MS = 6000;
-const STREAM_TOTAL_TIMEOUT_MS = 35000;
+const PRIMARY_CONNECT_TIMEOUT_MS = 12000;
+const STREAM_TOTAL_TIMEOUT_MS = 38000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function sseFrame(obj) {
@@ -66,17 +68,17 @@ async function callNvidiaStream({
     try {
         const payload = {
             model,
-            max_tokens: isMultilingual ? 2400 : 1792,
+            max_tokens: !disableThinking && !isMultilingual ? 2600 : isMultilingual ? 2400 : 1792,
             stream: true,
             stream_options: { include_usage: true },
-            temperature: isMultilingual ? 0.35 : 0.5,
+            temperature: isMultilingual ? 0.35 : 0.45,
             top_p: 0.95,
-            frequency_penalty: isMultilingual ? 0.25 : 0.1,
+            frequency_penalty: isMultilingual ? 0.25 : 0.08,
             presence_penalty: 0,
             messages,
         };
 
-        if (disableThinking) {
+        if (disableThinking && model.startsWith('nvidia/')) {
             payload.chat_template_kwargs = { enable_thinking: false };
         }
 
@@ -364,8 +366,9 @@ export async function POST(request) {
     }
 
     const apiKey = process.env.NVIDIA_API_KEY;
-    const { messages: userMessages, mode, activeSection, language, detectedInputLanguage } = validated;
+    const { messages: userMessages, mode, activeSection, language, detectedInputLanguage, model: requestedModel } = validated;
     const effectiveLanguage = detectedInputLanguage !== 'en' ? detectedInputLanguage : language;
+    const initialModel = requestedModel || DEFAULT_MODEL;
     const lastUserText = userMessages[userMessages.length - 1]?.content || '';
     const sessionId = typeof parsedBody.sessionId === 'string' ? parsedBody.sessionId.slice(0, 80) : '';
     const visitorId = typeof parsedBody.visitorId === 'string' ? parsedBody.visitorId.slice(0, 80) : '';
@@ -395,7 +398,7 @@ export async function POST(request) {
         async start(controller) {
             let loggedAssistant = '';
             let loggedReasoning = '';
-            let finalModelUsed = DEFAULT_MODEL;
+            let finalModelUsed = initialModel;
             let usedFallbackModel = false;
             let aiStatus = 'ok';
             const aggUsage = {
@@ -423,7 +426,7 @@ export async function POST(request) {
                 type: 'meta',
                 remainingMinute: limit.remainingMinute,
                 remainingDay: limit.remainingDay,
-                model: DEFAULT_MODEL,
+                model: initialModel,
             });
 
             const usedTools = [];
@@ -448,14 +451,19 @@ export async function POST(request) {
                         ...userMessages,
                     ];
 
-                    let activeModel = DEFAULT_MODEL;
+                    let activeModel = initialModel;
                     let completed = false;
                     const isMultilingual = effectiveLanguage !== 'en';
+                    // Pick an automatic backup distinct from the requested model
+                    const backupModel = activeModel === DEFAULT_MODEL ? FALLBACK_MODEL : DEFAULT_MODEL;
 
                     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
                         if (round > 0 && loggedReasoning.length > 0 && !loggedReasoning.endsWith('\n')) {
                             emit({ type: 'thinking', delta: '\n\n' });
                         }
+                        const activeMeta = getChatModelMeta(activeModel);
+                        // Instant streaming on fast/flagship models; visible reasoning strictly on reasoning models
+                        const shouldDisableThinking = isMultilingual || !activeMeta.enableThinking;
                         let result;
                         try {
                             result = await callNvidiaStream({
@@ -466,18 +474,26 @@ export async function POST(request) {
                                 emit,
                                 signal: request.signal,
                                 isMultilingual,
+                                disableThinking: shouldDisableThinking,
                                 connectTimeoutMs:
-                                    round === 0 && FALLBACK_MODEL && activeModel !== FALLBACK_MODEL
+                                    round === 0 && backupModel && activeModel !== backupModel
                                         ? PRIMARY_CONNECT_TIMEOUT_MS
                                         : STREAM_TOTAL_TIMEOUT_MS,
                             });
                         } catch (err) {
-                            // If primary fails/times out on round 0, automatically fail over to fast NVIDIA backup model
-                            if (round === 0 && FALLBACK_MODEL && activeModel !== FALLBACK_MODEL && !request.signal?.aborted) {
-                                activeModel = FALLBACK_MODEL;
-                                finalModelUsed = FALLBACK_MODEL;
+                            // Only fail over if the user's selected free NVIDIA model actually errored/timed out
+                            if (round === 0 && backupModel && activeModel !== backupModel && !request.signal?.aborted) {
+                                activeModel = backupModel;
+                                finalModelUsed = backupModel;
                                 usedFallbackModel = true;
-                                emit({ type: 'status', text: 'Routing via fast NVIDIA backup…' });
+                                const backupMeta = getChatModelMeta(activeModel);
+                                emit({
+                                    type: 'meta',
+                                    remainingMinute: limit.remainingMinute,
+                                    remainingDay: limit.remainingDay,
+                                    model: activeModel,
+                                });
+                                emit({ type: 'status', text: `Switched to ${backupMeta.shortLabel}…` });
                                 result = await callNvidiaStream({
                                     apiKey,
                                     model: activeModel,
@@ -486,6 +502,7 @@ export async function POST(request) {
                                     emit,
                                     signal: request.signal,
                                     isMultilingual,
+                                    disableThinking: isMultilingual || !backupMeta.enableThinking,
                                     connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
                                 });
                             } else {
@@ -502,8 +519,14 @@ export async function POST(request) {
                         }
 
                         if (!result.toolCalls || result.toolCalls.length === 0) {
-                            // Auto-recover if model spent all tokens inside reasoning_content without emitting content
-                            if (!result.content || !result.content.trim()) {
+                            // Auto-recover if model returned empty content OR Romanized non-English text
+                            const needsEmptyRecovery = !result.content || !result.content.trim();
+                            const needsScriptRecovery =
+                                !needsEmptyRecovery &&
+                                isMultilingual &&
+                                !hasNativeScript(result.content, effectiveLanguage);
+
+                            if (needsEmptyRecovery) {
                                 const recovery = await callNvidiaStream({
                                     apiKey,
                                     model: activeModel,
@@ -520,6 +543,32 @@ export async function POST(request) {
                                     aggUsage.completionTokens += recovery.usage.completionTokens || 0;
                                     aggUsage.reasoningTokens += recovery.usage.reasoningTokens || 0;
                                     aggUsage.totalTokens += recovery.usage.totalTokens || 0;
+                                    aggUsage.exactRounds += 1;
+                                }
+                            } else if (needsScriptRecovery) {
+                                const lm = getLanguageMeta(effectiveLanguage);
+                                emit({ type: 'token', delta: '\n\n' });
+                                const rewrite = await callNvidiaStream({
+                                    apiKey,
+                                    model: DEFAULT_MODEL,
+                                    messages: [
+                                        {
+                                            role: 'system',
+                                            content: `Rewrite the following text strictly into fluent, authentic ${lm.name} (${lm.nativeLabel}) using ONLY ${lm.script} Unicode script (never Romanized transliteration). Keep exact tech/brand names (MSE, MDash, Next.js, Python, Node.js, FastAPI, VAPT, RAG, Ishan Chakraborty) intact.`,
+                                        },
+                                        { role: 'user', content: result.content },
+                                    ],
+                                    useTools: false,
+                                    emit,
+                                    signal: request.signal,
+                                    isMultilingual: true,
+                                    disableThinking: true,
+                                    connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
+                                });
+                                if (rewrite?.usage) {
+                                    aggUsage.promptTokens += rewrite.usage.promptTokens || 0;
+                                    aggUsage.completionTokens += rewrite.usage.completionTokens || 0;
+                                    aggUsage.totalTokens += rewrite.usage.totalTokens || 0;
                                     aggUsage.exactRounds += 1;
                                 }
                             }
@@ -663,6 +712,7 @@ export async function POST(request) {
         status: 200,
         headers: {
             ...rateHeaders,
+            'Cache-Control': 'no-store, no-cache, no-transform',
             'Content-Type': 'text/event-stream; charset=utf-8',
             'X-Accel-Buffering': 'no',
             Connection: 'keep-alive',

@@ -72,7 +72,7 @@ export function TubelightNavbar() {
                 isScrolled ? 'pt-2.5 sm:pt-3.5' : 'pt-3.5 sm:pt-5'
             )}
         >
-            <div className="flex items-center gap-0.5 sm:gap-1.5 lg:gap-2 bg-background/85 md:bg-background/70 border border-white/10 backdrop-blur-lg py-1 px-1.5 rounded-full shadow-lg">
+            <div className="flex items-center gap-0.5 sm:gap-1 lg:gap-1.5 bg-[#090d14]/90 md:bg-[#090d14]/80 border border-white/12 backdrop-blur-xl py-1.5 px-2 rounded-full shadow-[0_12px_40px_rgba(0,0,0,0.6)]">
                 {navItems.map((item) => {
                     const isActive = activeTab === item.id;
                     const Icon = item.icon;
@@ -85,15 +85,15 @@ export function TubelightNavbar() {
                             aria-current={isActive ? 'page' : undefined}
                             aria-label={item.label}
                             className={cn(
-                                'relative cursor-pointer text-xs lg:text-sm font-semibold px-2 py-2 sm:px-3 lg:px-4 rounded-full transition-colors whitespace-nowrap',
+                                'relative inline-flex items-center justify-center cursor-pointer text-xs lg:text-[13px] font-semibold leading-none px-2 py-2 sm:px-3 lg:px-4 rounded-full transition-colors whitespace-nowrap',
                                 'text-white/80 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                                 isActive && 'bg-white/10 text-primary'
                             )}
                         >
-                            <span className="hidden md:inline" aria-hidden="true">
+                            <span className="hidden md:inline leading-none" aria-hidden="true">
                                 {item.label}
                             </span>
-                            <span className="md:hidden" aria-hidden="true">
+                            <span className="md:hidden inline-flex items-center" aria-hidden="true">
                                 <Icon size={17} />
                             </span>
 
@@ -104,7 +104,7 @@ export function TubelightNavbar() {
                                     transition={
                                         shouldReduceMotion
                                             ? { duration: 0 }
-                                            : { type: 'spring', stiffness: 300, damping: 30 }
+                                            : { type: 'spring', stiffness: 320, damping: 30 }
                                     }
                                     aria-hidden="true"
                                 >
@@ -122,9 +122,9 @@ export function TubelightNavbar() {
                     );
                 })}
 
-                <span className="h-5 w-px bg-white/15 mx-0.5 sm:mx-1 shrink-0" aria-hidden="true" />
+                <span className="h-5 w-px bg-white/15 mx-1 sm:mx-1.5 shrink-0" aria-hidden="true" />
 
-                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                     <LanguageSwitcher />
                     <AccessibilityMenu />
                 </div>

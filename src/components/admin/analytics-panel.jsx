@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
     Activity,
     BarChart3,
@@ -27,6 +28,7 @@ import {
     Zap,
 } from 'lucide-react';
 import { CustomPagination } from '@/components/ui/custom-pagination';
+import { classifyVisitTraffic, formatVisitorDisplayIdentity } from '@/lib/visitor-classifier';
 
 const RANGE_OPTIONS = [
     { id: '24h', label: '24H', ms: 24 * 60 * 60 * 1000 },
@@ -88,13 +90,19 @@ function tallyBy(items, getKey, limit = 8) {
         .slice(0, limit);
 }
 
-function ProgressRow({ label, sub, count, total, accent = 'from-teal-400 to-cyan-400' }) {
+/**
+ * Modern glossy animated progress bar with Framer Motion growth, subtle glow, and shimmer sweep.
+ */
+function ProgressRow({ label, sub, count, total, accent = 'from-teal-400 to-cyan-400', glow = 'rgba(45,212,191,0.35)' }) {
+    const shouldReduceMotion = useReducedMotion();
     const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+    const widthPct = Math.max(pct, count > 0 ? 5 : 0);
+
     return (
-        <div className="space-y-1">
+        <div className="group rounded-xl px-2.5 py-2 -mx-2.5 hover:bg-white/[0.025] transition-colors space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0 flex items-center gap-1.5">
-                    <span className="text-neutral-200 font-medium truncate" title={label}>
+                    <span className="text-neutral-200 font-medium truncate group-hover:text-white transition-colors" title={label}>
                         {label}
                     </span>
                     {sub && (
@@ -105,21 +113,110 @@ function ProgressRow({ label, sub, count, total, accent = 'from-teal-400 to-cyan
                 </div>
                 <span className="text-[11px] font-mono text-neutral-300 shrink-0 tabular-nums">
                     {count.toLocaleString()}{' '}
-                    <span className="text-neutral-500">({pct}%)</span>
+                    <span className="text-teal-300/80 font-semibold">({pct}%)</span>
                 </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-neutral-900 overflow-hidden">
-                <div
-                    className={`h-full rounded-full bg-gradient-to-r ${accent} transition-all duration-300`}
-                    style={{ width: `${Math.max(pct, count > 0 ? 4 : 0)}%` }}
-                />
+            <div className="relative h-2 w-full rounded-full bg-neutral-900/95 border border-white/[0.04] overflow-hidden">
+                <motion.div
+                    initial={shouldReduceMotion ? { width: `${widthPct}%` } : { width: 0 }}
+                    animate={{ width: `${widthPct}%` }}
+                    transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ boxShadow: count > 0 ? `0 0 12px ${glow}` : undefined }}
+                    className={`relative h-full rounded-full bg-gradient-to-r ${accent} overflow-hidden`}
+                >
+                    {!shouldReduceMotion && count > 0 && (
+                        <span
+                            aria-hidden="true"
+                            className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent animate-bar-shimmer"
+                        />
+                    )}
+                </motion.div>
             </div>
         </div>
     );
 }
 
+/**
+ * Modern animated SVG Donut Ring Chart with glowing segments and centered metric.
+ */
+function AnimatedDonutChart({ segments, centerLabel, centerValue, size = 128 }) {
+    const shouldReduceMotion = useReducedMotion();
+    const total = segments.reduce((s, seg) => s + seg.value, 0) || 1;
+    const stroke = 13;
+    const r = (size - stroke) / 2;
+    const circ = 2 * Math.PI * r;
+
+    const computedSegments = segments.reduce((acc, seg) => {
+        const prevEnd = acc.length ? acc[acc.length - 1].endFraction : 0;
+        const fraction = seg.value / total;
+        acc.push({ ...seg, fraction, startFraction: prevEnd, endFraction: prevEnd + fraction });
+        return acc;
+    }, []);
+
+    return (
+        <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" role="img" aria-label={centerLabel}>
+                <circle
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={r}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.06)"
+                    strokeWidth={stroke}
+                />
+                {computedSegments.map((seg) => {
+                    if (seg.value <= 0) return null;
+                    const segLen = Math.max(0, seg.fraction * circ - 3);
+                    const dashOffset = -seg.startFraction * circ;
+                    return (
+                        <motion.circle
+                            key={seg.label}
+                            cx={size / 2}
+                            cy={size / 2}
+                            r={r}
+                            fill="none"
+                            stroke={seg.color}
+                            strokeWidth={stroke}
+                            strokeLinecap="round"
+                            strokeDasharray={`${segLen} ${circ}`}
+                            initial={shouldReduceMotion ? { strokeDashoffset: dashOffset } : { strokeDashoffset: circ }}
+                            animate={{ strokeDashoffset: dashOffset }}
+                            transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+                            style={{ filter: `drop-shadow(0 0 6px ${seg.glow || seg.color})` }}
+                        />
+                    );
+                })}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                <span className="text-base font-bold text-neutral-100 tabular-nums leading-none">{centerValue}</span>
+                <span className="text-[10px] text-neutral-400 mt-1">{centerLabel}</span>
+            </div>
+        </div>
+    );
+}
+
+/**
+ * Build smooth cubic Bézier path through points (monotone-friendly Catmull-Rom curve)
+ */
+function buildSmoothPath(pts, yKey) {
+    if (!pts.length) return '';
+    if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0][yKey].toFixed(1)}`;
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0][yKey].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        const midX = ((p0.x + p1.x) / 2).toFixed(1);
+        d += ` C ${midX} ${p0[yKey].toFixed(1)}, ${midX} ${p1[yKey].toFixed(1)}, ${p1.x.toFixed(1)} ${p1[yKey].toFixed(1)}`;
+    }
+    return d;
+}
+
+/**
+ * Modern Smooth Animated Hybrid Area + Bar + Neon-Glow SVG Time-Series Chart
+ */
 function InteractiveTimeSeriesChart({ buckets, mode }) {
     const [activeIndex, setActiveIndex] = useState(null);
+    const shouldReduceMotion = useReducedMotion();
 
     const maxValue = useMemo(() => {
         if (!buckets.length) return 1;
@@ -135,43 +232,51 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
             : buckets.length - 1;
     const focused = buckets[effectiveIdx] || null;
 
-    const width = 680;
-    const height = 190;
-    const padX = 22;
-    const padTop = 18;
-    const padBottom = 28;
+    const width = 720;
+    const height = 220;
+    const padX = 28;
+    const padTop = 22;
+    const padBottom = 30;
     const plotW = width - padX * 2;
     const plotH = height - padTop - padBottom;
+    const baseY = padTop + plotH;
 
     const stepX = buckets.length > 1 ? plotW / (buckets.length - 1) : 0;
+    const barW = buckets.length > 1 ? Math.max(6, Math.min(24, stepX * 0.42)) : 24;
 
     const points = buckets.map((b, i) => {
         const x = buckets.length > 1 ? padX + i * stepX : width / 2;
         const primaryVal = mode === 'traffic' ? b.visits : b.totalTokens;
         const secondaryVal = mode === 'traffic' ? b.uniqueVisitors : b.promptTokens;
-        const y1 = padTop + plotH - (primaryVal / maxValue) * plotH;
-        const y2 = padTop + plotH - (secondaryVal / maxValue) * plotH;
-        return { x, y1, y2, b };
+        const y1 = baseY - (primaryVal / maxValue) * plotH;
+        const y2 = baseY - (secondaryVal / maxValue) * plotH;
+        const barH = Math.max(primaryVal > 0 ? 4 : 0, (primaryVal / maxValue) * plotH);
+        return { x, y1, y2, barH, primaryVal, b };
     });
 
-    const linePath = (pts, key) =>
-        pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p[key].toFixed(1)}`).join(' ');
+    const primaryCurve = buildSmoothPath(points, 'y1');
+    const secondaryCurve = buildSmoothPath(points, 'y2');
+    const primaryArea =
+        points.length > 1
+            ? `${primaryCurve} L ${points[points.length - 1].x.toFixed(1)} ${baseY} L ${points[0].x.toFixed(1)} ${baseY} Z`
+            : '';
 
-    const areaPath = (pts, key) => {
-        if (!pts.length) return '';
-        const baseY = padTop + plotH;
-        return `${linePath(pts, key)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z`;
-    };
+    const accentStroke = mode === 'traffic' ? '#2dd4bf' : '#c084fc';
+    const accentSecondary = mode === 'traffic' ? '#60a5fa' : '#22d3ee';
 
     return (
         <div className="space-y-3">
-            {/* Live Focused Bucket Readout */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-3 py-2 rounded-xl bg-neutral-950/80 border border-neutral-800/80">
-                <span className="text-neutral-400 font-medium">
+            {/* Live Interactive Readout Pill */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-neutral-950/90 via-[#0d1420]/90 to-neutral-950/90 border border-neutral-800/90">
+                <span className="inline-flex items-center gap-2 text-neutral-300 font-semibold">
+                    <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: accentStroke, boxShadow: `0 0 10px ${accentStroke}` }}
+                    />
                     {focused ? focused.fullLabel : 'No data in window'}
                 </span>
                 {focused && mode === 'traffic' && (
-                    <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                    <div className="flex flex-wrap items-center gap-3.5 tabular-nums">
                         <span className="inline-flex items-center gap-1.5 text-teal-300 font-semibold">
                             <span className="w-2 h-2 rounded-full bg-teal-400" />
                             {focused.visits} {focused.visits === 1 ? 'session' : 'sessions'}
@@ -180,9 +285,7 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
                             <span className="w-2 h-2 rounded-full bg-blue-400" />
                             {focused.uniqueVisitors} unique
                         </span>
-                        <span className="text-neutral-400">
-                            {focused.pageViews} views
-                        </span>
+                        <span className="text-neutral-400">{focused.pageViews} views</span>
                     </div>
                 )}
                 {focused && mode === 'tokens' && (
@@ -199,69 +302,105 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
                 )}
             </div>
 
-            {/* Responsive SVG Chart */}
-            <div className="w-full overflow-hidden">
+            {/* Smooth Animated Hybrid Area + Bar SVG Chart */}
+            <div className="w-full overflow-hidden rounded-xl bg-[#070b12]/80 border border-neutral-800/70 px-1 pt-1">
                 <svg
                     viewBox={`0 0 ${width} ${height}`}
-                    className="w-full h-[185px] sm:h-[210px] select-none"
+                    className="w-full h-[200px] sm:h-[225px] select-none"
                     role="img"
                     aria-label={mode === 'traffic' ? 'Portfolio traffic over time' : 'AI token usage over time'}
                 >
                     <defs>
-                        <linearGradient id="gaPrimaryFill" x1="0" y1="0" x2="0" y2="1">
-                            <stop
-                                offset="0%"
-                                stopColor={mode === 'traffic' ? '#2dd4bf' : '#a855f7'}
-                                stopOpacity="0.32"
-                            />
-                            <stop
-                                offset="100%"
-                                stopColor={mode === 'traffic' ? '#2dd4bf' : '#a855f7'}
-                                stopOpacity="0.01"
-                            />
+                        <linearGradient id="gaPrimaryArea" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={accentStroke} stopOpacity="0.34" />
+                            <stop offset="65%" stopColor={accentStroke} stopOpacity="0.08" />
+                            <stop offset="100%" stopColor={accentStroke} stopOpacity="0.0" />
                         </linearGradient>
+                        <linearGradient id="gaBarFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={accentStroke} stopOpacity="0.28" />
+                            <stop offset="100%" stopColor={accentStroke} stopOpacity="0.03" />
+                        </linearGradient>
+                        <filter id="gaNeonGlow" x="-20%" y="-20%" width="140%" height="140%">
+                            <feGaussianBlur stdDeviation="3.2" result="blur" />
+                            <feMerge>
+                                <feMergeNode in="blur" />
+                                <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                        </filter>
                     </defs>
 
-                    {/* Horizontal Grid Lines */}
+                    {/* Horizontal Grid Lines + Scale Labels */}
                     {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-                        const y = padTop + plotH - frac * plotH;
+                        const y = baseY - frac * plotH;
                         return (
-                            <line
-                                key={frac}
-                                x1={padX}
-                                x2={width - padX}
-                                y1={y}
-                                y2={y}
-                                stroke="rgba(255,255,255,0.06)"
-                                strokeDasharray={frac === 0 ? undefined : '3 4'}
+                            <g key={frac}>
+                                <line
+                                    x1={padX}
+                                    x2={width - padX}
+                                    y1={y}
+                                    y2={y}
+                                    stroke="rgba(255,255,255,0.06)"
+                                    strokeDasharray={frac === 0 ? undefined : '3 5'}
+                                />
+                            </g>
+                        );
+                    })}
+
+                    {/* Translucent Modern Bar Backdrop */}
+                    {points.map((p, i) => {
+                        if (p.barH <= 0) return null;
+                        const isSelected = i === effectiveIdx;
+                        return (
+                            <motion.rect
+                                key={`bar-${p.b.key}`}
+                                x={p.x - barW / 2}
+                                width={barW}
+                                rx={4}
+                                initial={shouldReduceMotion ? { y: baseY - p.barH, height: p.barH } : { y: baseY, height: 0 }}
+                                animate={{ y: baseY - p.barH, height: p.barH }}
+                                transition={{ duration: 0.5, delay: Math.min(i * 0.02, 0.3), ease: 'easeOut' }}
+                                fill="url(#gaBarFill)"
+                                opacity={isSelected ? 0.95 : 0.45}
                             />
                         );
                     })}
 
-                    {/* Area + Lines */}
+                    {/* Smooth Cubic Bézier Area + Glowing Curves */}
                     {points.length > 1 && (
                         <>
-                            <path d={areaPath(points, 'y1')} fill="url(#gaPrimaryFill)" />
-                            <path
-                                d={linePath(points, 'y2')}
-                                fill="none"
-                                stroke={mode === 'traffic' ? '#60a5fa' : '#22d3ee'}
-                                strokeWidth="1.75"
-                                strokeDasharray="4 3"
-                                opacity="0.85"
+                            <motion.path
+                                key={`area-${mode}`}
+                                d={primaryArea}
+                                fill="url(#gaPrimaryArea)"
+                                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                transition={{ duration: 0.55 }}
                             />
                             <path
-                                d={linePath(points, 'y1')}
+                                d={secondaryCurve}
                                 fill="none"
-                                stroke={mode === 'traffic' ? '#2dd4bf' : '#c084fc'}
-                                strokeWidth="2.4"
+                                stroke={accentSecondary}
+                                strokeWidth="1.75"
+                                strokeDasharray="4 4"
+                                opacity="0.8"
+                            />
+                            <motion.path
+                                key={`line-${mode}`}
+                                d={primaryCurve}
+                                fill="none"
+                                stroke={accentStroke}
+                                strokeWidth="2.6"
                                 strokeLinejoin="round"
                                 strokeLinecap="round"
+                                filter="url(#gaNeonGlow)"
+                                initial={shouldReduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
+                                animate={{ pathLength: 1 }}
+                                transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
                             />
                         </>
                     )}
 
-                    {/* Bars / Interactive Hit Targets + Dots */}
+                    {/* Interactive Hit Targets, Active Pulse Ring & X-Axis Labels */}
                     {points.map((p, i) => {
                         const isSelected = i === effectiveIdx;
                         const showLabel =
@@ -269,7 +408,7 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
                             i === 0 ||
                             i === buckets.length - 1 ||
                             i % Math.ceil(buckets.length / 6) === 0;
-                        const hitW = buckets.length > 1 ? Math.max(16, stepX) : plotW;
+                        const hitW = buckets.length > 1 ? Math.max(18, stepX) : plotW;
 
                         return (
                             <g
@@ -286,29 +425,41 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
                                     fill="transparent"
                                 />
                                 {isSelected && (
-                                    <line
-                                        x1={p.x}
-                                        x2={p.x}
-                                        y1={padTop}
-                                        y2={padTop + plotH}
-                                        stroke={mode === 'traffic' ? 'rgba(45,212,191,0.4)' : 'rgba(192,132,252,0.4)'}
-                                        strokeWidth="1"
-                                    />
+                                    <>
+                                        <line
+                                            x1={p.x}
+                                            x2={p.x}
+                                            y1={padTop}
+                                            y2={baseY}
+                                            stroke={accentStroke}
+                                            strokeOpacity="0.45"
+                                            strokeWidth="1.2"
+                                            strokeDasharray="3 3"
+                                        />
+                                        <circle
+                                            cx={p.x}
+                                            cy={p.y1}
+                                            r={10}
+                                            fill={accentStroke}
+                                            opacity="0.18"
+                                        />
+                                    </>
                                 )}
                                 <circle
                                     cx={p.x}
                                     cy={p.y1}
                                     r={isSelected ? 5 : 3}
-                                    fill={mode === 'traffic' ? '#2dd4bf' : '#c084fc'}
+                                    fill={accentStroke}
                                     stroke="#07090d"
                                     strokeWidth="2"
                                 />
                                 {showLabel && (
                                     <text
                                         x={p.x}
-                                        y={height - 7}
+                                        y={height - 8}
                                         textAnchor="middle"
-                                        fill={isSelected ? '#e5e7eb' : '#6b7280'}
+                                        fill={isSelected ? '#f3f4f6' : '#6b7280'}
+                                        fontWeight={isSelected ? '700' : '400'}
                                         fontSize="10"
                                         fontFamily="ui-monospace, monospace"
                                     >
@@ -324,17 +475,24 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
     );
 }
 
-export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '' }) {
+export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBots, query = '' }) {
+    const shouldReduceMotion = useReducedMotion();
     const [range, setRange] = useState('7d');
     const [anchorMs, setAnchorMs] = useState(() => Date.now());
-    const [chartMode, setChartMode] = useState('traffic'); // 'traffic' | 'tokens'
-    const [endpointFilter, setEndpointFilter] = useState('all'); // 'all' | 'chat' | 'prompts'
+    const [chartMode, setChartMode] = useState('traffic');
+    const [endpointFilter, setEndpointFilter] = useState('all');
+    const [hideBots, setHideBots] = useState(true);
     const [ledgerPage, setLedgerPage] = useState(1);
     const [ledgerSize, setLedgerSize] = useState(10);
 
     const visitsAll = useMemo(() => data?.visits || [], [data]);
     const aiUsageAll = useMemo(() => data?.aiUsage || [], [data]);
     const enquiriesAll = useMemo(() => data?.enquiries || [], [data]);
+
+    const botVisitsCount = useMemo(
+        () => visitsAll.filter((v) => classifyVisitTraffic(v).isBot).length,
+        [visitsAll]
+    );
 
     const cutoffMs = useMemo(() => {
         const opt = RANGE_OPTIONS.find((o) => o.id === range) || RANGE_OPTIONS[1];
@@ -343,9 +501,10 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
     }, [range, anchorMs]);
 
     const visits = useMemo(() => {
-        if (!cutoffMs) return visitsAll;
-        return visitsAll.filter((v) => new Date(v.lastSeen || v.firstSeen || 0).getTime() >= cutoffMs);
-    }, [visitsAll, cutoffMs]);
+        const base = hideBots ? visitsAll.filter((v) => !classifyVisitTraffic(v).isBot) : visitsAll;
+        if (!cutoffMs) return base;
+        return base.filter((v) => new Date(v.lastSeen || v.firstSeen || 0).getTime() >= cutoffMs);
+    }, [visitsAll, cutoffMs, hideBots]);
 
     const aiLogs = useMemo(() => {
         if (!cutoffMs) return aiUsageAll;
@@ -357,7 +516,6 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
         return enquiriesAll.filter((e) => new Date(e.ts || 0).getTime() >= cutoffMs);
     }, [enquiriesAll, cutoffMs]);
 
-    // ─── Core GA4 + AI KPIs for Selected Date Range ──────────────────────────
     const summary = useMemo(() => {
         const totalSessions = visits.length;
         const totalPageViews = visits.reduce((s, v) => s + Math.max(1, Number(v.pageViews || 1)), 0);
@@ -412,7 +570,6 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
         };
     }, [visits, aiLogs]);
 
-    // ─── Time-Series Buckets (Hourly for 24H, Daily for 7D/30D/All) ──────────
     const timeBuckets = useMemo(() => {
         const now = new Date(anchorMs);
         const buckets = [];
@@ -425,25 +582,8 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                 const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${d.getHours()}`;
                 const hr = d.getHours();
                 const shortLabel = `${hr === 0 ? 12 : hr > 12 ? hr - 12 : hr}${hr >= 12 ? 'p' : 'a'}`;
-                const fullLabel = d.toLocaleString(undefined, {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: 'numeric',
-                    minute: '2-digit',
-                });
-                const bucket = {
-                    key,
-                    shortLabel,
-                    fullLabel,
-                    visits: 0,
-                    pageViews: 0,
-                    uniqueSet: new Set(),
-                    aiCalls: 0,
-                    totalTokens: 0,
-                    promptTokens: 0,
-                    reasoningTokens: 0,
-                    completionTokens: 0,
-                };
+                const fullLabel = d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+                const bucket = { key, shortLabel, fullLabel, visits: 0, pageViews: 0, uniqueSet: new Set(), aiCalls: 0, totalTokens: 0, promptTokens: 0, reasoningTokens: 0, completionTokens: 0 };
                 buckets.push(bucket);
                 byKey.set(key, bucket);
             }
@@ -454,24 +594,8 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                 d.setHours(0, 0, 0, 0);
                 const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
                 const shortLabel = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-                const fullLabel = d.toLocaleDateString(undefined, {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric',
-                });
-                const bucket = {
-                    key,
-                    shortLabel,
-                    fullLabel,
-                    visits: 0,
-                    pageViews: 0,
-                    uniqueSet: new Set(),
-                    aiCalls: 0,
-                    totalTokens: 0,
-                    promptTokens: 0,
-                    reasoningTokens: 0,
-                    completionTokens: 0,
-                };
+                const fullLabel = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+                const bucket = { key, shortLabel, fullLabel, visits: 0, pageViews: 0, uniqueSet: new Set(), aiCalls: 0, totalTokens: 0, promptTokens: 0, reasoningTokens: 0, completionTokens: 0 };
                 buckets.push(bucket);
                 byKey.set(key, bucket);
             }
@@ -518,7 +642,6 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
         }));
     }, [visits, aiLogs, range, anchorMs]);
 
-    // ─── GA4 Dimensional Breakdowns ──────────────────────────────────────────
     const trafficSources = useMemo(() => tallyBy(visits, (v) => v.trafficSource || 'Direct', 6), [visits]);
     const topLocations = useMemo(() => tallyBy(visits, (v) => v.location || 'Local / Direct', 6), [visits]);
     const topIsps = useMemo(
@@ -590,24 +713,23 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
         const openedBot = visits.filter((v) => v.chatbotOpened || v.usedChatbot).length;
         const verified = visits.filter((v) => Boolean(v.visitorName || v.visitorEmail)).length;
         const chatted = visits.filter((v) => v.usedChatbot).length;
-        const converted = visits.filter(
-            (v) =>
+        const converted =
+            visits.filter((v) =>
                 (v.events || []).some((e) =>
                     ['resume_download', 'email_click', 'github_click', 'linkedin_click', 'outbound_link_click'].includes(e.type)
                 )
-        ).length + enquiries.length;
+            ).length + enquiries.length;
 
         return [
-            { label: 'Visited Portfolio', count: total, accent: 'from-cyan-400 to-blue-400' },
-            { label: 'Engaged Session (≥10s / ≥25% Scroll)', count: engaged, accent: 'from-teal-400 to-cyan-400' },
-            { label: 'Opened Ishan AI Widget', count: openedBot, accent: 'from-emerald-400 to-teal-400' },
-            { label: 'Verified Check-In (Name + Email)', count: verified, accent: 'from-blue-400 to-indigo-400' },
-            { label: 'Active AI Chat Session', count: chatted, accent: 'from-purple-400 to-fuchsia-400' },
-            { label: 'Key Action (Resume / Outbound / Enquiry)', count: Math.min(total || converted, converted), accent: 'from-amber-400 to-orange-400' },
+            { label: 'Visited Portfolio', count: total, accent: 'from-cyan-400 to-blue-400', glow: 'rgba(34,211,238,0.35)' },
+            { label: 'Engaged Session (≥10s / ≥25% Scroll)', count: engaged, accent: 'from-teal-400 to-cyan-400', glow: 'rgba(45,212,191,0.35)' },
+            { label: 'Opened Ishan AI Widget', count: openedBot, accent: 'from-emerald-400 to-teal-400', glow: 'rgba(52,211,153,0.35)' },
+            { label: 'Verified Check-In (Name + Email)', count: verified, accent: 'from-blue-400 to-indigo-400', glow: 'rgba(96,165,250,0.35)' },
+            { label: 'Active AI Chat Session', count: chatted, accent: 'from-purple-400 to-fuchsia-400', glow: 'rgba(192,132,252,0.35)' },
+            { label: 'Key Action (Resume / Outbound / Enquiry)', count: Math.min(total || converted, converted), accent: 'from-amber-400 to-orange-400', glow: 'rgba(251,191,36,0.35)' },
         ];
     }, [visits, summary.engagedCount, enquiries.length]);
 
-    // ─── Detailed AI Model & Per-User Token Telemetry ────────────────────────
     const modelStats = useMemo(() => {
         const map = new Map();
         for (const a of aiLogs) {
@@ -702,24 +824,97 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
 
     const activeNow = data?.stats?.activeNow ?? 0;
 
+    const kpiCards = [
+        {
+            label: 'Pageviews',
+            value: fmtNum(summary.totalPageViews),
+            sub: `${summary.totalSessions} sessions · ${summary.newCount} new / ${summary.returningCount} ret`,
+            icon: Eye,
+            iconCls: 'bg-cyan-500/10 border-cyan-500/25 text-cyan-400',
+            topBar: 'from-cyan-400/70 via-blue-400/40 to-transparent',
+        },
+        {
+            label: 'Unique People',
+            value: fmtNum(summary.uniqueVisitors),
+            sub: `${summary.identifiedPct}% identified leads`,
+            icon: Users,
+            iconCls: 'bg-blue-500/10 border-blue-500/25 text-blue-400',
+            topBar: 'from-blue-400/70 via-indigo-400/40 to-transparent',
+        },
+        {
+            label: 'Avg. Engagement',
+            value: fmtDuration(summary.avgDurationSec),
+            sub: `Bounce rate: ${summary.bounceRate}%`,
+            icon: Timer,
+            iconCls: 'bg-teal-500/10 border-teal-500/25 text-teal-400',
+            topBar: 'from-teal-400/70 via-emerald-400/40 to-transparent',
+        },
+        {
+            label: 'Scroll & Events',
+            value: `${summary.avgScrollPct}%`,
+            sub: `${summary.totalEvents} tracked click events`,
+            icon: MousePointerClick,
+            iconCls: 'bg-amber-500/10 border-amber-500/25 text-amber-400',
+            topBar: 'from-amber-400/70 via-orange-400/40 to-transparent',
+        },
+        {
+            label: 'AI Tokens Used',
+            value: fmtNum(summary.totalTokens),
+            sub: `${fmtNum(summary.promptTokens)} in · ${fmtNum(summary.completionTokens)} out`,
+            icon: BrainCircuit,
+            iconCls: 'bg-purple-500/10 border-purple-500/25 text-purple-400',
+            topBar: 'from-purple-400/70 via-fuchsia-400/40 to-transparent',
+            valueCls: 'text-purple-200',
+        },
+        {
+            label: 'AI Calls & Speed',
+            value: fmtNum(summary.totalAiCalls),
+            sub: `Avg ${summary.avgLatencyMs ? `${(summary.avgLatencyMs / 1000).toFixed(2)}s` : '—'} · ${summary.exactCount} exact`,
+            icon: Zap,
+            iconCls: 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400',
+            topBar: 'from-emerald-400/70 via-teal-400/40 to-transparent',
+        },
+    ];
+
     return (
         <div className="space-y-5">
-            {/* ── Top Analytics Control Strip: Live Active Pulse + Date Range Switcher ── */}
-            <div className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-300">
+            {/* Top Analytics Control Strip */}
+            <div className="rounded-2xl border border-neutral-800/90 bg-[#0c1018]/90 backdrop-blur-md p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.16)]">
                         <span className="relative flex h-2 w-2">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
                         </span>
                         Active Now (5m): <strong className="tabular-nums">{activeNow}</strong>
                     </span>
-                    <span className="text-xs text-neutral-400">
-                        Custom GA4 + NVIDIA NIM Token Telemetry
-                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setHideBots((v) => !v)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                            hideBots
+                                ? 'bg-teal-500/15 border-teal-500/35 text-teal-300 hover:bg-teal-500/25'
+                                : 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25'
+                        }`}
+                    >
+                        <Bot size={12} />
+                        {hideBots
+                            ? `Real People Only${botVisitsCount > 0 ? ` (${botVisitsCount} bots hidden)` : ''}`
+                            : `Showing All (+${botVisitsCount} bots)`}
+                    </button>
+                    {botVisitsCount > 0 && onPurgeBots && (
+                        <button
+                            type="button"
+                            onClick={onPurgeBots}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-300 hover:bg-rose-500/20 transition-colors"
+                        >
+                            <Trash2 size={11} />
+                            Purge {botVisitsCount} Bot{botVisitsCount === 1 ? '' : 's'}
+                        </button>
+                    )}
                 </div>
 
-                <div className="flex items-center gap-1.5 bg-neutral-950 p-1 rounded-xl border border-neutral-800 self-start sm:self-auto">
+                <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 self-start sm:self-auto">
                     {RANGE_OPTIONS.map((opt) => (
                         <button
                             key={opt.id}
@@ -728,9 +923,9 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                 setRange(opt.id);
                                 setAnchorMs(Date.now());
                             }}
-                            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                                 range === opt.id
-                                    ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
+                                    ? 'bg-gradient-to-r from-teal-500/25 to-cyan-500/15 text-teal-200 border border-teal-500/45 shadow-[0_0_12px_rgba(20,184,166,0.18)]'
                                     : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
                             }`}
                         >
@@ -740,112 +935,41 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                 </div>
             </div>
 
-            {/* ── 6 GA4 & AI Observability KPI Cards ── */}
+            {/* 6 Animated KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
-                <div className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-neutral-400 truncate">Pageviews</span>
-                        <span className="w-7 h-7 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-400 flex items-center justify-center shrink-0">
-                            <Eye size={14} />
-                        </span>
-                    </div>
-                    <div>
-                        <p className="text-2xl font-bold text-neutral-100 tabular-nums">
-                            {fmtNum(summary.totalPageViews)}
-                        </p>
-                        <p className="text-[11px] text-neutral-500 truncate">
-                            {summary.totalSessions} sessions · {summary.newCount} new / {summary.returningCount} ret
-                        </p>
-                    </div>
-                </div>
-
-                <div className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-neutral-400 truncate">Unique People</span>
-                        <span className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/25 text-blue-400 flex items-center justify-center shrink-0">
-                            <Users size={14} />
-                        </span>
-                    </div>
-                    <div>
-                        <p className="text-2xl font-bold text-neutral-100 tabular-nums">
-                            {fmtNum(summary.uniqueVisitors)}
-                        </p>
-                        <p className="text-[11px] text-neutral-500 truncate">
-                            {summary.identifiedPct}% identified leads
-                        </p>
-                    </div>
-                </div>
-
-                <div className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-neutral-400 truncate">Avg. Engagement</span>
-                        <span className="w-7 h-7 rounded-lg bg-teal-500/10 border border-teal-500/25 text-teal-400 flex items-center justify-center shrink-0">
-                            <Timer size={14} />
-                        </span>
-                    </div>
-                    <div>
-                        <p className="text-2xl font-bold text-neutral-100 tabular-nums">
-                            {fmtDuration(summary.avgDurationSec)}
-                        </p>
-                        <p className="text-[11px] text-neutral-500 truncate">
-                            Bounce rate: <span className="text-neutral-300">{summary.bounceRate}%</span>
-                        </p>
-                    </div>
-                </div>
-
-                <div className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-neutral-400 truncate">Scroll &amp; Events</span>
-                        <span className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0">
-                            <MousePointerClick size={14} />
-                        </span>
-                    </div>
-                    <div>
-                        <p className="text-2xl font-bold text-neutral-100 tabular-nums">
-                            {summary.avgScrollPct}%
-                        </p>
-                        <p className="text-[11px] text-neutral-500 truncate">
-                            {summary.totalEvents} tracked click events
-                        </p>
-                    </div>
-                </div>
-
-                <div className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-neutral-400 truncate">AI Tokens Used</span>
-                        <span className="w-7 h-7 rounded-lg bg-purple-500/10 border border-purple-500/25 text-purple-400 flex items-center justify-center shrink-0">
-                            <BrainCircuit size={14} />
-                        </span>
-                    </div>
-                    <div>
-                        <p className="text-2xl font-bold text-purple-200 tabular-nums">
-                            {fmtNum(summary.totalTokens)}
-                        </p>
-                        <p className="text-[11px] text-neutral-500 truncate">
-                            {fmtNum(summary.promptTokens)} in · {fmtNum(summary.completionTokens)} out
-                        </p>
-                    </div>
-                </div>
-
-                <div className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-neutral-400 truncate">AI Calls &amp; Speed</span>
-                        <span className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0">
-                            <Zap size={14} />
-                        </span>
-                    </div>
-                    <div>
-                        <p className="text-2xl font-bold text-neutral-100 tabular-nums">
-                            {fmtNum(summary.totalAiCalls)}
-                        </p>
-                        <p className="text-[11px] text-neutral-500 truncate">
-                            Avg {summary.avgLatencyMs ? `${(summary.avgLatencyMs / 1000).toFixed(2)}s` : '—'} · {summary.exactCount} exact
-                        </p>
-                    </div>
-                </div>
+                {kpiCards.map((card, i) => {
+                    const Icon = card.icon;
+                    return (
+                        <motion.div
+                            key={card.label}
+                            initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+                            animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
+                            transition={{ duration: 0.35, delay: i * 0.04 }}
+                            whileHover={shouldReduceMotion ? undefined : { y: -3, transition: { duration: 0.18 } }}
+                            className="relative overflow-hidden rounded-2xl bg-[#0c1018] border border-neutral-800/90 hover:border-teal-500/35 hover:shadow-[0_10px_28px_rgba(20,184,166,0.08)] transition-all p-4 space-y-2.5"
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={`absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r ${card.topBar}`}
+                            />
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-medium text-neutral-400 truncate">{card.label}</span>
+                                <span className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${card.iconCls}`}>
+                                    <Icon size={14} />
+                                </span>
+                            </div>
+                            <div>
+                                <p className={`text-2xl font-bold tabular-nums ${card.valueCls || 'text-neutral-100'}`}>
+                                    {card.value}
+                                </p>
+                                <p className="text-[11px] text-neutral-500 truncate mt-0.5">{card.sub}</p>
+                            </div>
+                        </motion.div>
+                    );
+                })}
             </div>
 
-            {/* ── Interactive Time-Series Chart Card ── */}
+            {/* Interactive Smooth Hybrid Chart Card */}
             <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
@@ -854,16 +978,16 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                             {chartMode === 'traffic' ? 'Traffic & Unique Visitors Over Time' : 'AI Token Consumption Over Time'}
                         </h2>
                         <p className="text-xs text-neutral-500 mt-0.5">
-                            Hover or tap any point to inspect exact {range === '24h' ? 'hourly' : 'daily'} telemetry
+                            Smooth cubic area &amp; bar telemetry — hover or tap any point for exact {range === '24h' ? 'hourly' : 'daily'} details
                         </p>
                     </div>
                     <div className="flex items-center gap-1.5 bg-neutral-950 p-1 rounded-xl border border-neutral-800 self-start sm:self-auto">
                         <button
                             type="button"
                             onClick={() => setChartMode('traffic')}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                                 chartMode === 'traffic'
-                                    ? 'bg-teal-500/20 text-teal-300 border border-teal-500/35'
+                                    ? 'bg-gradient-to-r from-teal-500/25 to-cyan-500/15 text-teal-200 border border-teal-500/40 shadow-[0_0_12px_rgba(20,184,166,0.2)]'
                                     : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
                             }`}
                         >
@@ -872,9 +996,9 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                         <button
                             type="button"
                             onClick={() => setChartMode('tokens')}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                                 chartMode === 'tokens'
-                                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/35'
+                                    ? 'bg-gradient-to-r from-purple-500/25 to-fuchsia-500/15 text-purple-200 border border-purple-500/40 shadow-[0_0_12px_rgba(168,85,247,0.2)]'
                                     : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
                             }`}
                         >
@@ -886,9 +1010,8 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                 <InteractiveTimeSeriesChart buckets={timeBuckets} mode={chartMode} />
             </section>
 
-            {/* ── 2-Column GA4 Breakdowns: Pages & Sections + Acquisition Sources ── */}
+            {/* 2-Column GA4 Breakdowns: Pages & Sections + Acquisition & Conversion Funnel */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {/* Pages & Sections Visited */}
                 <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
@@ -900,33 +1023,32 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                         </span>
                     </div>
 
-                    <div className="space-y-3">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                    <div className="space-y-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-1">
                             Pages / URL Routes Hit
                         </p>
                         {pagesBreakdown.length === 0 ? (
                             <p className="text-xs text-neutral-500 py-3">No page views recorded in this range.</p>
                         ) : (
-                            <div className="space-y-2.5">
-                                {pagesBreakdown.map((p) => (
-                                    <ProgressRow
-                                        key={p.label}
-                                        label={p.label}
-                                        sub={`${p.unique} unique`}
-                                        count={p.count}
-                                        total={Math.max(1, visits.length)}
-                                        accent="from-cyan-400 to-blue-500"
-                                    />
-                                ))}
-                            </div>
+                            pagesBreakdown.map((p) => (
+                                <ProgressRow
+                                    key={p.label}
+                                    label={p.label}
+                                    sub={`${p.unique} unique`}
+                                    count={p.count}
+                                    total={Math.max(1, visits.length)}
+                                    accent="from-cyan-400 to-blue-500"
+                                    glow="rgba(34,211,238,0.35)"
+                                />
+                            ))
                         )}
                     </div>
 
-                    <div className="pt-3 border-t border-neutral-800/80 space-y-2.5">
+                    <div className="pt-3 border-t border-neutral-800/80 space-y-2">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                             Section Scroll Reach (% of Visitors)
                         </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-0.5">
                             {sectionReach.map((s) => (
                                 <ProgressRow
                                     key={s.label}
@@ -934,13 +1056,13 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                     count={s.count}
                                     total={Math.max(1, visits.length)}
                                     accent="from-teal-400 to-emerald-400"
+                                    glow="rgba(52,211,153,0.32)"
                                 />
                             ))}
                         </div>
                     </div>
                 </section>
 
-                {/* Acquisition Sources & Conversion Funnel */}
                 <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
@@ -950,8 +1072,8 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                         <span className="text-[11px] text-neutral-500">{visits.length} visits</span>
                     </div>
 
-                    <div className="space-y-2.5">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                    <div className="space-y-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-1">
                             Top Acquisition Sources
                         </p>
                         {trafficSources.length === 0 ? (
@@ -964,40 +1086,39 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                     count={s.count}
                                     total={Math.max(1, visits.length)}
                                     accent="from-blue-400 to-indigo-400"
+                                    glow="rgba(96,165,250,0.35)"
                                 />
                             ))
                         )}
                     </div>
 
-                    <div className="pt-3 border-t border-neutral-800/80 space-y-2.5">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                    <div className="pt-3 border-t border-neutral-800/80 space-y-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-1">
                             Visitor → AI Lead Conversion Funnel
                         </p>
-                        <div className="space-y-2">
-                            {conversionFunnel.map((stage) => (
-                                <ProgressRow
-                                    key={stage.label}
-                                    label={stage.label}
-                                    count={stage.count}
-                                    total={Math.max(1, visits.length)}
-                                    accent={stage.accent}
-                                />
-                            ))}
-                        </div>
+                        {conversionFunnel.map((stage) => (
+                            <ProgressRow
+                                key={stage.label}
+                                label={stage.label}
+                                count={stage.count}
+                                total={Math.max(1, visits.length)}
+                                accent={stage.accent}
+                                glow={stage.glow}
+                            />
+                        ))}
                     </div>
                 </section>
             </div>
 
-            {/* ── 3-Column Audience & Tech Grid: Geo/Network + Devices/Browsers + Events ── */}
+            {/* 3-Column Audience & Tech Grid with Animated Device Donut */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                {/* Geography & Network/ISP */}
                 <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
                     <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
                         <MapPin size={15} className="text-teal-400" />
                         Geography, ISPs &amp; Networks
                     </h3>
-                    <div className="space-y-2.5">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+                    <div className="space-y-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-1">
                             Top Locations
                         </p>
                         {topLocations.length === 0 ? (
@@ -1014,8 +1135,8 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                             ))
                         )}
                     </div>
-                    <div className="pt-3 border-t border-neutral-800/80 space-y-2.5">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 flex items-center gap-1">
+                    <div className="pt-3 border-t border-neutral-800/80 space-y-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 flex items-center gap-1 mb-1">
                             <Network size={11} /> Top ISPs / ASN / Reverse DNS
                         </p>
                         {topIsps.length === 0 ? (
@@ -1034,40 +1155,48 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                     </div>
                 </section>
 
-                {/* Devices, Browsers, OS & Screens */}
+                {/* Tech, Devices (Animated Donut) & Screens */}
                 <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
                     <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
                         <Laptop size={15} className="text-purple-400" />
                         Tech, Devices &amp; Screens
                     </h3>
-                    <div className="grid grid-cols-3 gap-2">
-                        {[
-                            { label: 'Desktop', count: deviceBreakdown.Desktop, icon: Laptop, color: 'text-teal-300' },
-                            { label: 'Tablet', count: deviceBreakdown.Tablet, icon: Tablet, color: 'text-blue-300' },
-                            { label: 'Mobile', count: deviceBreakdown.Mobile, icon: Smartphone, color: 'text-purple-300' },
-                        ].map((d) => {
-                            const Icon = d.icon;
-                            const pct = visits.length ? Math.round((d.count / visits.length) * 100) : 0;
-                            return (
-                                <div
-                                    key={d.label}
-                                    className="rounded-xl bg-neutral-950/90 border border-neutral-800/80 p-2.5 text-center space-y-1"
-                                >
-                                    <Icon size={14} className={`mx-auto ${d.color}`} />
-                                    <p className="text-sm font-bold text-neutral-100 tabular-nums">{pct}%</p>
-                                    <p className="text-[10.5px] text-neutral-500">
-                                        {d.label} ({d.count})
-                                    </p>
-                                </div>
-                            );
-                        })}
+                    <div className="flex items-center gap-4">
+                        <AnimatedDonutChart
+                            size={112}
+                            centerValue={visits.length}
+                            centerLabel="Sessions"
+                            segments={[
+                                { label: 'Desktop', value: deviceBreakdown.Desktop, color: '#2dd4bf', glow: 'rgba(45,212,191,0.5)' },
+                                { label: 'Tablet', value: deviceBreakdown.Tablet, color: '#60a5fa', glow: 'rgba(96,165,250,0.5)' },
+                                { label: 'Mobile', value: deviceBreakdown.Mobile, color: '#c084fc', glow: 'rgba(192,132,252,0.5)' },
+                            ]}
+                        />
+                        <div className="flex-1 space-y-2 min-w-0">
+                            {[
+                                { label: 'Desktop', count: deviceBreakdown.Desktop, icon: Laptop, dot: 'bg-teal-400', text: 'text-teal-300' },
+                                { label: 'Tablet', count: deviceBreakdown.Tablet, icon: Tablet, dot: 'bg-blue-400', text: 'text-blue-300' },
+                                { label: 'Mobile', count: deviceBreakdown.Mobile, icon: Smartphone, dot: 'bg-purple-400', text: 'text-purple-300' },
+                            ].map((d) => {
+                                const pct = visits.length ? Math.round((d.count / visits.length) * 100) : 0;
+                                return (
+                                    <div key={d.label} className="flex items-center justify-between gap-2 text-xs">
+                                        <span className="inline-flex items-center gap-2 text-neutral-300">
+                                            <span className={`w-2 h-2 rounded-full ${d.dot}`} />
+                                            {d.label}
+                                        </span>
+                                        <span className={`font-mono font-semibold tabular-nums ${d.text}`}>
+                                            {pct}% <span className="text-neutral-500 font-normal">({d.count})</span>
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-neutral-800/80">
-                        <div className="space-y-2">
-                            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">
-                                Browsers
-                            </p>
+                        <div className="space-y-1">
+                            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">Browsers</p>
                             {topBrowsers.map((b) => (
                                 <ProgressRow
                                     key={b.label}
@@ -1075,13 +1204,12 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                     count={b.count}
                                     total={Math.max(1, visits.length)}
                                     accent="from-purple-400 to-blue-400"
+                                    glow="rgba(168,85,247,0.32)"
                                 />
                             ))}
                         </div>
-                        <div className="space-y-2">
-                            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">
-                                Operating Systems
-                            </p>
+                        <div className="space-y-1">
+                            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">Operating Systems</p>
                             {topOs.map((o) => (
                                 <ProgressRow
                                     key={o.label}
@@ -1089,6 +1217,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                     count={o.count}
                                     total={Math.max(1, visits.length)}
                                     accent="from-blue-400 to-teal-400"
+                                    glow="rgba(96,165,250,0.32)"
                                 />
                             ))}
                         </div>
@@ -1108,7 +1237,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                     )}
                 </section>
 
-                {/* Key Events & Recent Identified Visitors */}
+                {/* Key Events & Recent Visitors */}
                 <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
                     <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
                         <MousePointerClick size={15} className="text-amber-400" />
@@ -1127,7 +1256,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                             eventBreakdown.map((ev) => (
                                 <div
                                     key={ev.type}
-                                    className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-neutral-950/80 border border-neutral-800/80 text-xs"
+                                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-950/80 border border-neutral-800/80 hover:border-amber-500/30 transition-colors text-xs"
                                 >
                                     <div className="min-w-0">
                                         <p className="font-medium text-neutral-200 truncate">{ev.label}</p>
@@ -1158,51 +1287,93 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                 </button>
                             )}
                         </div>
-                        <div className="space-y-1.5">
-                            {visits.slice(0, 4).map((v) => (
-                                <div
-                                    key={v.visitId || v.id}
-                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-neutral-950/80 border border-neutral-800/70 text-[11.5px]"
-                                >
-                                    <div className="min-w-0">
-                                        <p className="font-semibold text-neutral-200 truncate">
-                                            {v.visitorName || `Visitor #${(v.ipHash || v.visitorId || '').slice(0, 6)}`}
-                                            {v.visitorCompany ? ` · ${v.visitorCompany}` : ''}
-                                        </p>
-                                        <p className="text-[10px] text-neutral-500 truncate">
-                                            {v.location || 'Local'} · {v.trafficSource || 'Direct'} · {v.maxScrollPct || 0}% scroll
-                                        </p>
-                                    </div>
-                                    <span className="text-[10px] text-neutral-400 shrink-0 tabular-nums">
-                                        {fmtDuration(v.durationSec)}
-                                    </span>
-                                </div>
-                            ))}
+                        <div className="space-y-2">
+                            {visits.length === 0 ? (
+                                <p className="text-xs text-neutral-500 py-3">
+                                    {botVisitsCount > 0 && hideBots
+                                        ? `Only automated cloud crawlers (${botVisitsCount}) recorded so far — click "Purge Bots" or wait for real visitor sessions.`
+                                        : 'No real visitor sessions recorded in this timeframe yet.'}
+                                </p>
+                            ) : (
+                                visits.slice(0, 5).map((v) => {
+                                    const idMeta = formatVisitorDisplayIdentity(v);
+                                    const pagesCount = Array.isArray(v.pagesVisited) ? v.pagesVisited.length : 1;
+                                    return (
+                                        <button
+                                            key={v.visitId || v.id}
+                                            type="button"
+                                            onClick={() => onJumpToVisit?.(v.ip || v.visitorEmail || v.visitorName || '')}
+                                            className="w-full text-left px-3 py-2.5 rounded-xl bg-neutral-950/85 border border-neutral-800/80 hover:border-teal-500/40 hover:bg-neutral-900/80 transition-all space-y-1"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                    <span className="text-xs font-semibold text-neutral-100 truncate">
+                                                        {idMeta.title}
+                                                    </span>
+                                                    {idMeta.isVerified ? (
+                                                        <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 shrink-0 font-semibold">
+                                                            Verified
+                                                        </span>
+                                                    ) : idMeta.isBot ? (
+                                                        <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 shrink-0 font-semibold">
+                                                            Bot
+                                                        </span>
+                                                    ) : null}
+                                                </div>
+                                                <span className="text-[10.5px] font-mono text-teal-300 shrink-0 tabular-nums">
+                                                    {fmtDuration(v.durationSec)} · {v.maxScrollPct || 0}%
+                                                </span>
+                                            </div>
+                                            <p className="text-[10.5px] text-neutral-400 truncate">
+                                                {idMeta.subtitle}
+                                            </p>
+                                            <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-neutral-500">
+                                                <span className="truncate">
+                                                    {v.trafficSource || 'Direct'} · {pagesCount} {pagesCount === 1 ? 'page' : 'pages'} · {(v.sectionsViewed || []).length} sections
+                                                </span>
+                                                <span className="tabular-nums shrink-0">{fmtTimeShort(v.lastSeen || v.firstSeen)}</span>
+                                            </div>
+                                        </button>
+                                    );
+                                })
+                            )}
                         </div>
                     </div>
                 </section>
             </div>
 
             {/* ═══════════════════════════════════════════════════════════════ */}
-            {/* DETAILED AI USAGE & TOKEN TELEMETRY SECTION                     */}
+            {/* DETAILED AI MODEL & TOKEN TELEMETRY SECTION                     */}
             {/* ═══════════════════════════════════════════════════════════════ */}
             <section className="rounded-2xl border border-purple-500/25 bg-[#0c1018] p-4 sm:p-5 space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800/90">
-                    <div className="space-y-0.5">
-                        <h2 className="text-base font-bold text-neutral-100 flex items-center gap-2">
-                            <Sparkles size={16} className="text-purple-400" />
-                            Detailed AI Model &amp; Token Telemetry
-                        </h2>
-                        <p className="text-xs text-neutral-400">
-                            Exact + estimated token accounting across every NVIDIA NIM chat turn and dynamic quick-prompt generation
-                        </p>
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-neutral-800/90">
+                    <div className="flex items-center gap-4">
+                        <AnimatedDonutChart
+                            size={86}
+                            centerValue={fmtNum(summary.totalTokens)}
+                            centerLabel="Tokens"
+                            segments={[
+                                { label: 'Prompt', value: summary.promptTokens, color: '#22d3ee', glow: 'rgba(34,211,238,0.5)' },
+                                { label: 'Reasoning', value: summary.reasoningTokens, color: '#fbbf24', glow: 'rgba(251,191,36,0.5)' },
+                                { label: 'Output', value: summary.completionTokens, color: '#34d399', glow: 'rgba(52,211,153,0.5)' },
+                            ]}
+                        />
+                        <div className="space-y-1">
+                            <h2 className="text-base font-bold text-neutral-100 flex items-center gap-2">
+                                <Sparkles size={16} className="text-purple-400" />
+                                Detailed AI Model &amp; Token Telemetry
+                            </h2>
+                            <p className="text-xs text-neutral-400 max-w-xl">
+                                Exact + estimated token accounting across every NVIDIA NIM chat model and quick-prompt invocation
+                            </p>
+                        </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 font-mono tabular-nums">
                             In: {fmtNum(summary.promptTokens)}
                         </span>
                         <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-300 font-mono tabular-nums">
-                            Reasoning: {fmtNum(summary.reasoningTokens)}
+                            Reason: {fmtNum(summary.reasoningTokens)}
                         </span>
                         <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 font-mono tabular-nums">
                             Out: {fmtNum(summary.completionTokens)}
@@ -1215,7 +1386,6 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
 
                 {/* Model Breakdown + Per-Person AI Token Leaderboard */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {/* Models Breakdown */}
                     <div className="rounded-xl border border-neutral-800/90 bg-[#080c13] p-4 space-y-3">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
                             <Layers size={13} className="text-purple-400" /> Usage by AI Model
@@ -1229,7 +1399,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                 {modelStats.map((m) => (
                                     <div
                                         key={m.model}
-                                        className="rounded-xl bg-neutral-950/90 border border-neutral-800/80 p-3 space-y-2"
+                                        className="rounded-xl bg-neutral-950/90 border border-neutral-800/80 hover:border-purple-500/35 transition-colors p-3 space-y-2"
                                     >
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="font-mono text-xs font-semibold text-teal-300 truncate">
@@ -1254,20 +1424,26 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                                 Avg {m.avgLatency}ms · {m.endpointsList.join(', ')}
                                             </span>
                                         </div>
-                                        <div className="h-1.5 w-full rounded-full bg-neutral-900 overflow-hidden flex">
-                                            <div
-                                                className="bg-cyan-400 h-full"
-                                                style={{ width: `${m.totalTokens ? (m.promptTokens / m.totalTokens) * 100 : 0}%` }}
+                                        <div className="h-2 w-full rounded-full bg-neutral-900 overflow-hidden flex border border-white/[0.04]">
+                                            <motion.div
+                                                initial={shouldReduceMotion ? undefined : { width: 0 }}
+                                                animate={{ width: `${m.totalTokens ? (m.promptTokens / m.totalTokens) * 100 : 0}%` }}
+                                                transition={{ duration: 0.6 }}
+                                                className="bg-gradient-to-r from-cyan-400 to-blue-400 h-full"
                                                 title={`Prompt: ${m.promptTokens}`}
                                             />
-                                            <div
-                                                className="bg-amber-400 h-full"
-                                                style={{ width: `${m.totalTokens ? (m.reasoningTokens / m.totalTokens) * 100 : 0}%` }}
+                                            <motion.div
+                                                initial={shouldReduceMotion ? undefined : { width: 0 }}
+                                                animate={{ width: `${m.totalTokens ? (m.reasoningTokens / m.totalTokens) * 100 : 0}%` }}
+                                                transition={{ duration: 0.6 }}
+                                                className="bg-gradient-to-r from-amber-400 to-orange-400 h-full"
                                                 title={`Reasoning: ${m.reasoningTokens}`}
                                             />
-                                            <div
-                                                className="bg-emerald-400 h-full"
-                                                style={{ width: `${m.totalTokens ? (m.completionTokens / m.totalTokens) * 100 : 0}%` }}
+                                            <motion.div
+                                                initial={shouldReduceMotion ? undefined : { width: 0 }}
+                                                animate={{ width: `${m.totalTokens ? (m.completionTokens / m.totalTokens) * 100 : 0}%` }}
+                                                transition={{ duration: 0.6 }}
+                                                className="bg-gradient-to-r from-emerald-400 to-teal-400 h-full"
                                                 title={`Completion: ${m.completionTokens}`}
                                             />
                                         </div>
@@ -1277,7 +1453,6 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                         )}
                     </div>
 
-                    {/* Top AI Users by Token Usage */}
                     <div className="rounded-xl border border-neutral-800/90 bg-[#080c13] p-4 space-y-3">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
                             <Bot size={13} className="text-teal-400" /> AI Token Usage by Person
@@ -1291,7 +1466,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                 {aiUserStats.map((u) => (
                                     <div
                                         key={u.key}
-                                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-950/90 border border-neutral-800/80 text-xs"
+                                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-950/90 border border-neutral-800/80 hover:border-teal-500/30 transition-colors text-xs"
                                     >
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1339,9 +1514,9 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                         setEndpointFilter(f.id);
                                         setLedgerPage(1);
                                     }}
-                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all ${
                                         endpointFilter === f.id
-                                            ? 'bg-purple-500/20 text-purple-200 border border-purple-500/35'
+                                            ? 'bg-gradient-to-r from-purple-500/25 to-fuchsia-500/15 text-purple-200 border border-purple-500/40'
                                             : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
                                     }`}
                                 >
@@ -1399,7 +1574,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, query = '
                                                     >
                                                         {a.endpoint}
                                                     </span>
-                                                    <span className="font-mono text-[11px] text-neutral-300 truncate max-w-[190px]">
+                                                    <span className="font-mono text-[11px] text-neutral-300 truncate max-w-[210px]">
                                                         {a.model}
                                                     </span>
                                                     {a.isFallback && (

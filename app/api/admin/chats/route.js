@@ -7,7 +7,7 @@ import {
     parseAdminSessionCookie,
 } from '@/lib/admin-auth';
 import { getClientIp, checkRateLimit, validateOrigin } from '@/lib/chat-security';
-import { getAdminDashboardData, deleteAdminRecord } from '@/lib/chat-store';
+import { getAdminDashboardData, deleteAdminRecord, purgeBotVisits } from '@/lib/chat-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -107,6 +107,11 @@ export async function DELETE(request) {
 
     if (!getSession(request)) {
         return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+    }
+
+    if (action === 'purge_bots') {
+        const removed = await purgeBotVisits();
+        return NextResponse.json({ ok: true, removed }, { status: 200 });
     }
 
     const type = searchParams.get('type');

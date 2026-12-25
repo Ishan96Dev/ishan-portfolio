@@ -51,6 +51,8 @@ jobs:
         with:
           name: nextjs-build
           path: .next
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
   # ── 2. Dependency Vulnerability Audit ───────────────────────────────────────
@@ -181,20 +183,12 @@ jobs:
         run: |
           npx next start -p 3000 -H 127.0.0.1 &
           SERVER_PID=$!
-          for i in $(seq 1 20); do
+          for i in $(seq 1 25); do
             curl -sf http://127.0.0.1:3000 >/dev/null && break
             sleep 1
           done
-          npx pa11y-ci \
-            --standard WCAG2AA \
-            --reporter cli \
-            http://127.0.0.1:3000 \
-            http://127.0.0.1:3000/privacy-policy \
-            http://127.0.0.1:3000/terms \
-            http://127.0.0.1:3000/disclaimer \
-            http://127.0.0.1:3000/accessibility-statement \
-            http://127.0.0.1:3000/security-policy \
-            http://127.0.0.1:3000/sitemap
+          npx pa11y-ci --config .pa11yci.json --json > pa11y-report.json || true
+          npx pa11y-ci --config .pa11yci.json
           STATUS=$?
           kill $SERVER_PID || true
           exit $STATUS
