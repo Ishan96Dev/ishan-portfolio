@@ -1,5 +1,6 @@
 /**
- * Persistent Multi-Backend Storage for Ishan AI Conversations, Visitors, Feedback & Enquiries.
+ * Persistent Multi-Backend Storage for Ishan Portfolio Visits, Chatbot Users,
+ * Conversations, Feedback & Direct Enquiries.
  *
  * Automatic priority order (zero config needed locally, 1-click native cloud on Vercel):
  * 1. Upstash Redis (Vercel Marketplace — instant <10ms serverless read/write)
@@ -21,14 +22,16 @@ const DATA_FILE = path.join(DATA_DIR, 'ishan-ai-logs.json');
 const REDIS_STORE_ID = 'ishan_portfolio:ai_logs_v1';
 const BLOB_PATHNAME = 'ishan-ai/logs.json';
 const GIST_FILENAME = 'ishan-portfolio-ai-logs.json';
-const GIST_DESCRIPTION = 'Ishan Portfolio — Private Ishan AI Visitor Logs, Conversations, Feedback & Enquiries';
+const GIST_DESCRIPTION = 'Ishan Portfolio — Private Visitor Visits, Ishan AI Conversations, Leads, Feedback & Enquiries';
 
 const MAX_CONVERSATIONS = 400;
 const MAX_FEEDBACK = 500;
 const MAX_ENQUIRIES = 400;
 const MAX_VISITORS = 500;
+const MAX_VISITS = 800;
 
 const EMPTY_STORE = () => ({
+    visits: [],
     conversations: [],
     visitors: [],
     feedback: [],
@@ -88,10 +91,34 @@ export function hashVisitorIp(ip) {
     return crypto.createHash('sha256').update(`${ip}:${salt}`).digest('hex').slice(0, 12);
 }
 
+export function classifyTrafficSource(referrer, utmSource = '') {
+    const utm = String(utmSource || '').trim();
+    if (utm) return utm.slice(0, 60);
+    const raw = String(referrer || '').trim();
+    if (!raw) return 'Direct';
+    try {
+        const host = new URL(raw).hostname.replace(/^www\./i, '').toLowerCase();
+        if (!host) return 'Direct';
+        if (host.includes('linkedin.com') || host === 'lnkd.in') return 'LinkedIn';
+        if (host.includes('github.com') || host.includes('github.io')) return 'GitHub';
+        if (host.includes('google.')) return 'Google';
+        if (host === 't.co' || host.includes('twitter.com') || host.includes('x.com')) return 'X / Twitter';
+        if (host.includes('instagram.com')) return 'Instagram';
+        if (host.includes('youtube.com') || host === 'youtu.be') return 'YouTube';
+        if (host.includes('bing.com')) return 'Bing';
+        if (host.includes('reddit.com')) return 'Reddit';
+        if (host.includes('vercel.app') && host.includes('ishan-portfolio')) return 'Direct';
+        return host.slice(0, 80);
+    } catch {
+        return 'Direct';
+    }
+}
+
 export function extractVisitorMeta(request, ip) {
     const city = request.headers.get('x-vercel-ip-city') || '';
     const country = request.headers.get('x-vercel-ip-country') || '';
     const region = request.headers.get('x-vercel-ip-country-region') || '';
+    const timezone = request.headers.get('x-vercel-ip-timezone') || '';
     let decodedCity = city;
     try {
         decodedCity = decodeURIComponent(city);
@@ -101,24 +128,45 @@ export function extractVisitorMeta(request, ip) {
     const locationParts = [decodedCity, region, country].filter(Boolean);
     const location = locationParts.length > 0 ? locationParts.join(', ') : 'Local / Direct';
 
-    const ua = (request.headers.get('user-agent') || '').slice(0, 180);
-    let device = 'Desktop';
-    if (/mobile|android|iphone|ipad/i.test(ua)) device = 'Mobile';
+    const ua = (request.headers.get('user-agent') || '').slice(0, 260);
+    let deviceType = 'Desktop';
+    if (/ipad|tablet/i.test(ua)) deviceType = 'Tablet';
+    else if (/mobile|android|iphone|ipod/i.test(ua)) deviceType = 'Mobile';
+
+    let os = 'Unknown OS';
+    if (/windows nt/i.test(ua)) os = 'Windows';
+    else if (/iphone|ipad|ipod/i.test(ua)) os = 'iOS';
+    else if (/android/i.test(ua)) os = 'Android';
+    else if (/mac os x|macintosh/i.test(ua)) os = 'macOS';
+    else if (/cros/i.test(ua)) os = 'ChromeOS';
+    else if (/linux/i.test(ua)) os = 'Linux';
+
     let browser = 'Browser';
     if (/edg\//i.test(ua)) browser = 'Edge';
-    else if (/chrome\//i.test(ua)) browser = 'Chrome';
-    else if (/firefox\//i.test(ua)) browser = 'Firefox';
-    else if (/safari\//i.test(ua)) browser = 'Safari';
+    else if (/opr\/|opera/i.test(ua)) browser = 'Opera';
+    else if (/chrome\/|crios/i.test(ua)) browser = 'Chrome';
+    else if (/firefox\/|fxios/i.test(ua)) browser = 'Firefox';
+    else if (/safari/i.test(ua)) browser = 'Safari';
+
+    const cleanIp = String(ip || '').trim().slice(0, 64);
+    const referer = (request.headers.get('referer') || '').slice(0, 400);
 
     return {
-        ipHash: hashVisitorIp(ip),
+        ip: cleanIp,
+        ipHash: hashVisitorIp(cleanIp || 'unknown'),
         location,
-        userAgent: `${browser} · ${device}`,
+        timezone: String(timezone || '').slice(0, 80),
+        browser,
+        os,
+        deviceType,
+        userAgent: `${browser} · ${os} · ${deviceType}`,
+        referer,
     };
 }
 
 function normalizeStore(parsed) {
     return {
+        visits: Array.isArray(parsed?.visits) ? parsed.visits : [],
         conversations: Array.isArray(parsed?.conversations) ? parsed.conversations : [],
         visitors: Array.isArray(parsed?.visitors) ? parsed.visitors : [],
         feedback: Array.isArray(parsed?.feedback) ? parsed.feedback : [],
@@ -368,7 +416,34 @@ async function persistStore(store) {
     return 'local_json';
 }
 
-function upsertVisitorInStore(store, { visitorId, sessionId, name, email, company, ipHash, location, userAgent, activeSection, now }) {
+function upsertVisitorInStore(
+    store,
+    {
+        visitorId,
+        visitId = '',
+        sessionId,
+        name,
+        email,
+        company,
+        ip = '',
+        ipVersion = '',
+        networkIp = '',
+        reverseDns = '',
+        networkDomain = '',
+        isp = '',
+        asn = '',
+        edgePop = '',
+        ipHash,
+        location,
+        userAgent,
+        activeSection,
+        usedChatbot = false,
+        incrementQuestions = 0,
+        referrer = '',
+        trafficSource = '',
+        now,
+    }
+) {
     const cleanName = String(name || '').trim().slice(0, 120);
     const cleanEmail = String(email || '').trim().slice(0, 254);
     const cleanCompany = String(company || '').trim().slice(0, 120);
@@ -388,9 +463,21 @@ function upsertVisitorInStore(store, { visitorId, sessionId, name, email, compan
             name: cleanName,
             email: cleanEmail,
             company: cleanCompany,
+            ip: String(ip || '').slice(0, 64),
+            ipVersion: String(ipVersion || '').slice(0, 16),
+            networkIp: String(networkIp || ip || '').slice(0, 160),
+            reverseDns: String(reverseDns || '').slice(0, 160),
+            networkDomain: String(networkDomain || '').slice(0, 120),
+            isp: String(isp || '').slice(0, 120),
+            asn: String(asn || '').slice(0, 32),
+            edgePop: String(edgePop || '').slice(0, 24),
             ipHash,
             location,
             userAgent,
+            referrer: String(referrer || '').slice(0, 400),
+            trafficSource: String(trafficSource || '').slice(0, 80),
+            usedChatbot: Boolean(usedChatbot),
+            questionsCount: Number(incrementQuestions || 0),
             lastSection: activeSection || 'hero',
             sessions: sessionId ? [sessionId] : [],
             firstSeen: now,
@@ -401,8 +488,22 @@ function upsertVisitorInStore(store, { visitorId, sessionId, name, email, compan
         if (cleanName) existing.name = cleanName;
         if (cleanEmail) existing.email = cleanEmail;
         if (cleanCompany) existing.company = cleanCompany;
+        if (ip) existing.ip = String(ip).slice(0, 64);
+        if (ipVersion) existing.ipVersion = String(ipVersion).slice(0, 16);
+        if (networkIp) existing.networkIp = String(networkIp).slice(0, 160);
+        if (reverseDns) existing.reverseDns = String(reverseDns).slice(0, 160);
+        if (networkDomain) existing.networkDomain = String(networkDomain).slice(0, 120);
+        if (isp) existing.isp = String(isp).slice(0, 120);
+        if (asn) existing.asn = String(asn).slice(0, 32);
+        if (edgePop) existing.edgePop = String(edgePop).slice(0, 24);
         if (location) existing.location = location;
         if (userAgent) existing.userAgent = userAgent;
+        if (referrer && !existing.referrer) existing.referrer = String(referrer).slice(0, 400);
+        if (trafficSource && !existing.trafficSource) existing.trafficSource = String(trafficSource).slice(0, 80);
+        if (usedChatbot) existing.usedChatbot = true;
+        if (incrementQuestions) {
+            existing.questionsCount = Number(existing.questionsCount || 0) + Number(incrementQuestions);
+        }
         if (activeSection) existing.lastSection = activeSection;
         if (sessionId && !existing.sessions.includes(sessionId)) {
             existing.sessions.unshift(sessionId);
@@ -423,17 +524,209 @@ function upsertVisitorInStore(store, { visitorId, sessionId, name, email, compan
         }
     }
 
+    for (const visit of store.visits) {
+        const isExactVisit = Boolean(visitId && visit.visitId === visitId);
+        const isSameBrowserVisitor = Boolean(visitorId && visit.visitorId === visitorId);
+        if (!isExactVisit && !isSameBrowserVisitor) continue;
+
+        if (cleanName) visit.visitorName = cleanName;
+        if (cleanEmail) visit.visitorEmail = cleanEmail;
+        if (cleanCompany) visit.visitorCompany = cleanCompany;
+
+        // Only flag chatbot usage on the exact visit session (or same visitor when no visitId was provided)
+        if (usedChatbot && (isExactVisit || !visitId)) {
+            visit.usedChatbot = true;
+            visit.chatbotOpened = true;
+        }
+        if (sessionId && (isExactVisit || !visitId)) {
+            if (!Array.isArray(visit.chatSessions)) visit.chatSessions = [];
+            if (!visit.chatSessions.includes(sessionId)) {
+                visit.chatSessions.unshift(sessionId);
+                visit.chatSessions = visit.chatSessions.slice(0, 12);
+            }
+        }
+    }
+
     return existing;
 }
 
-// ─── Record Immediate Visitor Profile Update ─────────────────────────────────
+// ─── Record Portfolio Page Visit / Activity Heartbeat ────────────────────────
+export async function recordPortfolioVisit({
+    visitId = '',
+    visitorId = '',
+    path: pagePath = '/',
+    referrer = '',
+    utmSource = '',
+    utmMedium = '',
+    utmCampaign = '',
+    screen = '',
+    language = '',
+    clientTimezone = '',
+    clientConnection = '',
+    sectionsViewed = [],
+    durationSec = 0,
+    chatbotOpened = false,
+    usedChatbot = false,
+    sessionId = '',
+    visitorName = '',
+    visitorEmail = '',
+    visitorCompany = '',
+    ip = '',
+    ipVersion = '',
+    networkIp = '',
+    networkIpChain = [],
+    reverseDns = '',
+    networkDomain = '',
+    isp = '',
+    org = '',
+    asn = '',
+    edgePop = '',
+    ipHash = '',
+    location = '',
+    timezone = '',
+    browser = '',
+    os = '',
+    deviceType = '',
+    userAgent = '',
+}) {
+    const now = new Date().toISOString();
+    const safeVisitId = String(visitId || `pv_${ipHash}_${Date.now()}`).slice(0, 80);
+    const safeVisitorId = String(visitorId || ipHash || safeVisitId).slice(0, 80);
+    const cleanRef = String(referrer || '').trim().slice(0, 400);
+    const cleanUtmSource = String(utmSource || '').trim().slice(0, 80);
+    const cleanUtmMedium = String(utmMedium || '').trim().slice(0, 80);
+    const cleanUtmCampaign = String(utmCampaign || '').trim().slice(0, 80);
+    const trafficSource = classifyTrafficSource(cleanRef, cleanUtmSource);
+
+    const safeSections = Array.isArray(sectionsViewed)
+        ? [...new Set(sectionsViewed.map((s) => String(s || '').replace(/^#/, '').slice(0, 32)).filter(Boolean))].slice(0, 16)
+        : [];
+
+    const { store } = await readStore();
+
+    const knownVisitor = store.visitors.find(
+        (v) =>
+            (safeVisitorId && v.visitorId === safeVisitorId) ||
+            (visitorEmail && v.email && v.email.toLowerCase() === visitorEmail.toLowerCase())
+    );
+    const resolvedName = String(visitorName || knownVisitor?.name || '').trim().slice(0, 120);
+    const resolvedEmail = String(visitorEmail || knownVisitor?.email || '').trim().slice(0, 254);
+    const resolvedCompany = String(visitorCompany || knownVisitor?.company || '').trim().slice(0, 120);
+
+    let entry = store.visits.find((v) => v.visitId === safeVisitId);
+    if (!entry) {
+        entry = {
+            id: safeVisitId,
+            visitId: safeVisitId,
+            visitorId: safeVisitorId,
+            ip: String(ip || '').slice(0, 64),
+            ipVersion: String(ipVersion || '').slice(0, 16),
+            networkIp: String(networkIp || ip || '').slice(0, 160),
+            networkIpChain: Array.isArray(networkIpChain) ? networkIpChain.slice(0, 5) : [],
+            reverseDns: String(reverseDns || '').slice(0, 160),
+            networkDomain: String(networkDomain || '').slice(0, 120),
+            isp: String(isp || '').slice(0, 120),
+            org: String(org || '').slice(0, 120),
+            asn: String(asn || '').slice(0, 32),
+            edgePop: String(edgePop || '').slice(0, 24),
+            clientConnection: String(clientConnection || '').slice(0, 80),
+            ipHash,
+            location: location || 'Local / Direct',
+            timezone: String(timezone || clientTimezone || '').slice(0, 80),
+            browser: String(browser || '').slice(0, 40),
+            os: String(os || '').slice(0, 40),
+            deviceType: String(deviceType || 'Desktop').slice(0, 24),
+            userAgent: String(userAgent || '').slice(0, 120),
+            path: String(pagePath || '/').slice(0, 200),
+            referrer: cleanRef,
+            trafficSource,
+            utmSource: cleanUtmSource,
+            utmMedium: cleanUtmMedium,
+            utmCampaign: cleanUtmCampaign,
+            screen: String(screen || '').slice(0, 32),
+            language: String(language || '').slice(0, 32),
+            sectionsViewed: safeSections.length > 0 ? safeSections : ['hero'],
+            durationSec: Math.max(0, Math.min(86400, Math.round(Number(durationSec) || 0))),
+            chatbotOpened: Boolean(chatbotOpened || usedChatbot),
+            usedChatbot: Boolean(usedChatbot),
+            chatSessions: sessionId ? [String(sessionId).slice(0, 80)] : [],
+            visitorName: resolvedName,
+            visitorEmail: resolvedEmail,
+            visitorCompany: resolvedCompany,
+            firstSeen: now,
+            lastSeen: now,
+        };
+        store.visits.unshift(entry);
+    } else {
+        entry.lastSeen = now;
+        if (ip) entry.ip = String(ip).slice(0, 64);
+        if (ipVersion) entry.ipVersion = String(ipVersion).slice(0, 16);
+        if (networkIp) entry.networkIp = String(networkIp).slice(0, 160);
+        if (Array.isArray(networkIpChain) && networkIpChain.length > 0) {
+            entry.networkIpChain = networkIpChain.slice(0, 5);
+        }
+        if (reverseDns) entry.reverseDns = String(reverseDns).slice(0, 160);
+        if (networkDomain) entry.networkDomain = String(networkDomain).slice(0, 120);
+        if (isp) entry.isp = String(isp).slice(0, 120);
+        if (org) entry.org = String(org).slice(0, 120);
+        if (asn) entry.asn = String(asn).slice(0, 32);
+        if (edgePop) entry.edgePop = String(edgePop).slice(0, 24);
+        if (clientConnection) entry.clientConnection = String(clientConnection).slice(0, 80);
+        if (location && location !== 'Local / Direct') entry.location = location;
+        if (timezone || clientTimezone) entry.timezone = String(timezone || clientTimezone).slice(0, 80);
+        if (screen) entry.screen = String(screen).slice(0, 32);
+        if (language) entry.language = String(language).slice(0, 32);
+        if (safeSections.length > 0) {
+            entry.sectionsViewed = [...new Set([...(entry.sectionsViewed || []), ...safeSections])].slice(0, 16);
+        }
+        const nextDur = Math.max(0, Math.min(86400, Math.round(Number(durationSec) || 0)));
+        if (nextDur > (entry.durationSec || 0)) {
+            entry.durationSec = nextDur;
+        }
+        if (chatbotOpened) entry.chatbotOpened = true;
+        if (usedChatbot) {
+            entry.usedChatbot = true;
+            entry.chatbotOpened = true;
+        }
+        if (sessionId) {
+            if (!Array.isArray(entry.chatSessions)) entry.chatSessions = [];
+            if (!entry.chatSessions.includes(sessionId)) {
+                entry.chatSessions.unshift(String(sessionId).slice(0, 80));
+                entry.chatSessions = entry.chatSessions.slice(0, 12);
+            }
+        }
+        if (resolvedName) entry.visitorName = resolvedName;
+        if (resolvedEmail) entry.visitorEmail = resolvedEmail;
+        if (resolvedCompany) entry.visitorCompany = resolvedCompany;
+    }
+
+    store.visits = store.visits
+        .sort((a, b) => new Date(b.lastSeen).getTime() - new Date(a.lastSeen).getTime())
+        .slice(0, MAX_VISITS);
+
+    await persistStore(store);
+    return entry;
+}
+
+// ─── Record Immediate Visitor Profile Update (Compulsory Chatbot Check-In) ───
 export async function recordVisitorProfile({
     sessionId = '',
     visitorId = '',
+    visitId = '',
     name = '',
     email = '',
     company = '',
     activeSection = 'hero',
+    usedChatbot = true,
+    referrer = '',
+    ip = '',
+    ipVersion = '',
+    networkIp = '',
+    reverseDns = '',
+    networkDomain = '',
+    isp = '',
+    asn = '',
+    edgePop = '',
     ipHash = '',
     location = '',
     userAgent = '',
@@ -442,14 +735,26 @@ export async function recordVisitorProfile({
     const { store } = await readStore();
     const saved = upsertVisitorInStore(store, {
         visitorId,
+        visitId,
         sessionId,
         name,
         email,
         company,
+        ip,
+        ipVersion,
+        networkIp,
+        reverseDns,
+        networkDomain,
+        isp,
+        asn,
+        edgePop,
         ipHash,
         location,
         userAgent,
         activeSection,
+        usedChatbot,
+        referrer,
+        trafficSource: classifyTrafficSource(referrer),
         now,
     });
     if (saved) {
@@ -462,15 +767,25 @@ export async function recordVisitorProfile({
 export async function recordChatTurn({
     sessionId,
     visitorId,
+    visitId = '',
     visitorName = '',
     visitorEmail = '',
     visitorCompany = '',
     mode,
     activeSection,
     model,
+    ip = '',
+    ipVersion = '',
+    networkIp = '',
+    reverseDns = '',
+    networkDomain = '',
+    isp = '',
+    asn = '',
+    edgePop = '',
     ipHash,
     location,
     userAgent,
+    referrer = '',
     userMessage,
     assistantMessage,
     reasoning,
@@ -502,9 +817,18 @@ export async function recordChatTurn({
         convo = {
             sessionId: safeSessionId,
             visitorId: String(visitorId || ipHash).slice(0, 80),
+            visitId: String(visitId || '').slice(0, 80),
             visitorName: cleanName,
             visitorEmail: cleanEmail,
             visitorCompany: cleanCompany,
+            ip: String(ip || '').slice(0, 64),
+            ipVersion: String(ipVersion || '').slice(0, 16),
+            networkIp: String(networkIp || ip || '').slice(0, 160),
+            reverseDns: String(reverseDns || '').slice(0, 160),
+            networkDomain: String(networkDomain || '').slice(0, 120),
+            isp: String(isp || '').slice(0, 120),
+            asn: String(asn || '').slice(0, 32),
+            edgePop: String(edgePop || '').slice(0, 24),
             ipHash,
             location,
             userAgent,
@@ -517,6 +841,11 @@ export async function recordChatTurn({
     }
     convo.updatedAt = now;
     convo.location = location || convo.location;
+    if (ip) convo.ip = String(ip).slice(0, 64);
+    if (networkIp) convo.networkIp = String(networkIp).slice(0, 160);
+    if (reverseDns) convo.reverseDns = String(reverseDns).slice(0, 160);
+    if (isp) convo.isp = String(isp).slice(0, 120);
+    if (asn) convo.asn = String(asn).slice(0, 32);
     if (cleanName) convo.visitorName = cleanName;
     if (cleanEmail) convo.visitorEmail = cleanEmail;
     if (cleanCompany) convo.visitorCompany = cleanCompany;
@@ -528,14 +857,27 @@ export async function recordChatTurn({
 
     upsertVisitorInStore(store, {
         visitorId: visitorId || ipHash,
+        visitId,
         sessionId: safeSessionId,
         name: cleanName,
         email: cleanEmail,
         company: cleanCompany,
+        ip,
+        ipVersion,
+        networkIp,
+        reverseDns,
+        networkDomain,
+        isp,
+        asn,
+        edgePop,
         ipHash,
         location,
         userAgent,
         activeSection,
+        usedChatbot: true,
+        incrementQuestions: 1,
+        referrer,
+        trafficSource: classifyTrafficSource(referrer),
         now,
     });
 
@@ -593,6 +935,7 @@ export async function recordChatFeedback({
         company: entry.visitorCompany,
         ipHash,
         location,
+        usedChatbot: true,
         now,
     });
 
@@ -640,6 +983,7 @@ export async function recordContactEnquiry({
         location,
         userAgent,
         activeSection: 'contact',
+        usedChatbot: source === 'chatbot_contact_tab',
         now,
     });
 
@@ -653,16 +997,28 @@ export async function getAdminDashboardData() {
     const totalTurns = store.conversations.reduce((sum, c) => sum + (c.turns?.length || 0), 0);
     const upCount = store.feedback.filter((f) => f.rating === 'up').length;
     const downCount = store.feedback.filter((f) => f.rating === 'down').length;
-    const uniqueVisitors = new Set([
-        ...store.conversations.map((c) => c.ipHash),
-        ...store.visitors.map((v) => v.ipHash || v.email),
-        ...store.enquiries.map((e) => e.ipHash || e.email),
-    ]).size;
+    const uniquePortfolioVisitors = new Set(
+        store.visits.map((v) => v.visitorId || v.ipHash).filter(Boolean)
+    ).size;
+    const chatbotUsersCount = store.visitors.filter(
+        (v) => v.usedChatbot || (v.sessions && v.sessions.length > 0)
+    ).length;
+    const uniqueVisitors = new Set(
+        [
+            ...store.visits.map((v) => v.visitorId || v.ipHash),
+            ...store.conversations.map((c) => c.visitorId || c.ipHash),
+            ...store.visitors.map((v) => v.email || v.visitorId || v.ipHash),
+            ...store.enquiries.map((e) => e.email || e.ipHash),
+        ].filter(Boolean)
+    ).size;
 
     return {
         storageMode: mode,
         gistId: getActiveGistId(),
         stats: {
+            totalVisits: store.visits.length,
+            uniquePortfolioVisitors,
+            chatbotUsersCount,
             totalConversations: store.conversations.length,
             totalQuestions: totalTurns,
             totalVisitors: store.visitors.length,
@@ -671,6 +1027,7 @@ export async function getAdminDashboardData() {
             thumbsUp: upCount,
             thumbsDown: downCount,
         },
+        visits: store.visits,
         conversations: store.conversations,
         visitors: store.visitors,
         feedback: store.feedback,
@@ -680,7 +1037,9 @@ export async function getAdminDashboardData() {
 
 export async function deleteAdminRecord({ type, id }) {
     const { store } = await readStore();
-    if (type === 'conversation') {
+    if (type === 'visit') {
+        store.visits = store.visits.filter((v) => v.visitId !== id && v.id !== id);
+    } else if (type === 'conversation') {
         store.conversations = store.conversations.filter((c) => c.sessionId !== id);
     } else if (type === 'visitor') {
         store.visitors = store.visitors.filter((v) => v.id !== id);

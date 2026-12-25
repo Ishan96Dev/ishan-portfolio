@@ -10,10 +10,12 @@ import {
 import {
     CHAT_TOOLS,
     TOOL_LABELS,
+    formatCompletedToolLabel,
     executeChatTool,
     buildFollowUpSuggestions,
 } from '@/lib/chat-tools';
 import { extractVisitorMeta, recordChatTurn } from '@/lib/chat-store';
+import { resolveNetworkIntel } from '@/lib/network-intel';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,6 +27,7 @@ const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 3;
 const PRIMARY_CONNECT_TIMEOUT_MS = 10000;
 const STREAM_TOTAL_TIMEOUT_MS = 35000;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function sseFrame(obj) {
     return `data: ${JSON.stringify(obj)}\n\n`;
@@ -198,7 +201,7 @@ async function runGroundedFallback({ userText, activeSection, emit }) {
         const res = await executeChatTool('navigate_to_section', { section: target, tourStep: true });
         usedTools.push('navigate_to_section');
         if (res.action) emit({ type: 'action', action: res.action });
-        if (res.widget) emit({ type: 'tool_result', id: 'fb_tour', name: 'navigate_to_section', widget: res.widget });
+        if (res.widget) emit({ type: 'tool_result', id: 'fb_tour', name: 'navigate_to_section', doneLabel: formatCompletedToolLabel('navigate_to_section', res.toolResult), widget: res.widget });
         summary = `I've scrolled you directly to **${res.toolResult.label}**. ${res.toolResult.summary}\n\nClick **Next** on the card above or ask me anything about this section!`;
     } else if (q.includes('jd') || q.includes('job description') || q.includes('good fit') || q.includes('requirements') || q.length > 260) {
         const words = userText.match(/[A-Za-z0-9#+./-]{2,}/g) || [];
@@ -208,40 +211,40 @@ async function runGroundedFallback({ userText, activeSection, emit }) {
             jdSummary: userText.slice(0, 800),
         });
         usedTools.push('match_job_description');
-        emit({ type: 'tool_result', id: 'fb_jd', name: 'match_job_description', widget: res.widget });
+        emit({ type: 'tool_result', id: 'fb_jd', name: 'match_job_description', doneLabel: formatCompletedToolLabel('match_job_description', res.toolResult), widget: res.widget });
         summary = `Here is Ishan's **JD Fit Analysis (${res.toolResult.score}% — ${res.toolResult.verdict})** based on his 4+ years across **MSE (FinTech Full Stack)**, **Katonic.ai (AI/ML & QA)**, and 15+ production projects.\n\n> **Note:** NVIDIA NIM took longer than expected to respond, so I computed this instant grounded fit breakdown directly from Ishan's portfolio data.`;
     } else if (q.includes('compare')) {
         const res = await executeChatTool('compare_projects', {
             projectNames: ['Creator Nexus Studio', 'RelayNest', 'YesBill'],
         });
         usedTools.push('compare_projects');
-        emit({ type: 'tool_result', id: 'fb_cmp', name: 'compare_projects', widget: res.widget });
+        emit({ type: 'tool_result', id: 'fb_cmp', name: 'compare_projects', doneLabel: formatCompletedToolLabel('compare_projects', res.toolResult), widget: res.widget });
         summary = `Here is a side-by-side comparison of Ishan's flagship live applications (**Creator Nexus Studio**, **RelayNest**, and **YesBill**). Each links directly to its live deployment and GitHub repository.`;
     } else if (q.includes('github') || q.includes('repo')) {
         const res = await executeChatTool('get_live_github_activity', {});
         usedTools.push('get_live_github_activity');
-        emit({ type: 'tool_result', id: 'fb_gh', name: 'get_live_github_activity', widget: res.widget });
+        emit({ type: 'tool_result', id: 'fb_gh', name: 'get_live_github_activity', doneLabel: formatCompletedToolLabel('get_live_github_activity', res.toolResult), widget: res.widget });
         summary = `Here is Ishan's latest GitHub snapshot (**${res.toolResult.publicRepos} public repositories**), led by **creator-nexus-studio** and **relaynest**.`;
     } else if (q.includes('resume') || q.includes('contact') || q.includes('email') || q.includes('hire') || q.includes('linkedin') || q.includes('phone')) {
         const res = await executeChatTool('get_resume_and_contact', {});
         usedTools.push('get_resume_and_contact');
-        emit({ type: 'tool_result', id: 'fb_contact', name: 'get_resume_and_contact', widget: res.widget });
+        emit({ type: 'tool_result', id: 'fb_contact', name: 'get_resume_and_contact', doneLabel: formatCompletedToolLabel('get_resume_and_contact', res.toolResult), widget: res.widget });
         summary = `You can download **Ishan Chakraborty's Resume PDF** or copy his direct email above, or switch to the **Contact** tab at the bottom of this widget to draft a message right away.`;
     } else if (q.includes('mse') || q.includes('mdash') || q.includes('katonic') || q.includes('sectona') || q.includes('experience') || q.includes('work') || q.includes('company') || q.includes('vapt') || q.includes('inspection') || q.includes('exe')) {
         const company = q.includes('katonic') ? 'Katonic' : q.includes('sectona') ? 'Sectona' : q.includes('mse') || q.includes('mdash') ? 'MSE' : 'all';
         const res = await executeChatTool('get_experience', { company });
         usedTools.push('get_experience');
-        emit({ type: 'tool_result', id: 'fb_exp', name: 'get_experience', widget: res.widget });
+        emit({ type: 'tool_result', id: 'fb_exp', name: 'get_experience', doneLabel: formatCompletedToolLabel('get_experience', res.toolResult), widget: res.widget });
         summary = `Ishan is currently **Sr. Executive (Technology)** at **Metropolitan Stock Exchange of India (MSE)** ([mseindia.com](https://mseindia.com), June 12, 2026 – Present), where he built **MDash** & **MDash Copilot**, supports the official MSE website, maintains the **Inspection App (Bulk & Block Deals)**, engineers standalone C#/Python/Node.js `.exe` automation utilities, and remediates **VAPT & cybersecurity audit findings**.`;
     } else if (q.includes('skill') || q.includes('tech') || q.includes('stack') || q.includes('language') || q.includes('qa') || q.includes('database')) {
         const res = await executeChatTool('get_skills', { category: 'all' });
         usedTools.push('get_skills');
-        emit({ type: 'tool_result', id: 'fb_skills', name: 'get_skills', widget: res.widget });
+        emit({ type: 'tool_result', id: 'fb_skills', name: 'get_skills', doneLabel: formatCompletedToolLabel('get_skills', res.toolResult), widget: res.widget });
         summary = `Ishan works across **Full Stack (Next.js, React, Python/FastAPI, Node.js/Express, C#)**, **AI/ML & Agentic RAG (OpenAI, Gemini, Claude, NVIDIA NIM, LangChain, CrewAI, MCP, Milvus)**, **Databases/Infra (MS SQL Server, PostgreSQL, Linux, Docker)**, and **QA & VAPT Security**.`;
     } else {
         const res = await executeChatTool('search_projects', { query: userText });
         usedTools.push('search_projects');
-        emit({ type: 'tool_result', id: 'fb_proj', name: 'search_projects', widget: res.widget });
+        emit({ type: 'tool_result', id: 'fb_proj', name: 'search_projects', doneLabel: formatCompletedToolLabel('search_projects', res.toolResult), widget: res.widget });
         summary = `Here are Ishan's top projects matching your query — including **Creator Nexus Studio** (live dual YouTube & Instagram hub), **RelayNest** (no-code Telegram bot & AI agent platform), and **YesBill** (AI billing tracker). Click **Live App** or **GitHub** on any card to explore!`;
     }
 
@@ -309,10 +312,23 @@ export async function POST(request) {
     const lastUserText = userMessages[userMessages.length - 1]?.content || '';
     const sessionId = typeof parsedBody.sessionId === 'string' ? parsedBody.sessionId.slice(0, 80) : '';
     const visitorId = typeof parsedBody.visitorId === 'string' ? parsedBody.visitorId.slice(0, 80) : '';
+    const visitId = typeof parsedBody.visitId === 'string' ? parsedBody.visitId.slice(0, 80) : '';
     const visitorProfile = parsedBody.visitorProfile && typeof parsedBody.visitorProfile === 'object' ? parsedBody.visitorProfile : {};
     const visitorName = typeof visitorProfile.name === 'string' ? visitorProfile.name.trim().slice(0, 120) : '';
     const visitorEmail = typeof visitorProfile.email === 'string' ? visitorProfile.email.trim().slice(0, 254) : '';
     const visitorCompany = typeof visitorProfile.company === 'string' ? visitorProfile.company.trim().slice(0, 120) : '';
+
+    // Strict server-side enforcement: Name + valid Email are compulsory before using Ishan AI
+    if (visitorName.length < 2 || !EMAIL_RE.test(visitorEmail)) {
+        return NextResponse.json(
+            {
+                error: 'Please enter your full name and a valid email address before chatting with Ishan AI.',
+                code: 'VISITOR_INFO_REQUIRED',
+            },
+            { status: 400, headers: rateHeaders }
+        );
+    }
+
     const visitorMeta = extractVisitorMeta(request, ip);
     const startedAtMs = Date.now();
 
@@ -433,6 +449,7 @@ export async function POST(request) {
                                 type: 'tool_result',
                                 id: tc.id,
                                 name: fnName,
+                                doneLabel: formatCompletedToolLabel(fnName, execRes.toolResult),
                                 widget: execRes.widget || null,
                             });
 
@@ -466,20 +483,36 @@ export async function POST(request) {
                 usedTools.push(...fbTools);
             }
 
-            // Persist conversation turn for Ishan's private /admin/chats inbox
+            // Persist conversation turn + IP / Network / Reverse DNS telemetry for Ishan's private /admin/chats inbox
             try {
+                const net = await resolveNetworkIntel(request, ip);
+                const resolvedLocation =
+                    visitorMeta.location && visitorMeta.location !== 'Local / Direct'
+                        ? visitorMeta.location
+                        : net.geoFallback?.location || visitorMeta.location;
+
                 await recordChatTurn({
                     sessionId: sessionId || `s_${visitorMeta.ipHash}`,
                     visitorId: visitorId || visitorMeta.ipHash,
+                    visitId,
                     visitorName,
                     visitorEmail,
                     visitorCompany,
                     mode,
                     activeSection,
                     model: finalModelUsed,
+                    ip: net.ip || visitorMeta.ip,
+                    ipVersion: net.ipVersion,
+                    networkIp: net.networkIp,
+                    reverseDns: net.reverseDns,
+                    networkDomain: net.networkDomain,
+                    isp: net.isp,
+                    asn: net.asn,
+                    edgePop: net.edgePop,
                     ipHash: visitorMeta.ipHash,
-                    location: visitorMeta.location,
+                    location: resolvedLocation,
                     userAgent: visitorMeta.userAgent,
+                    referrer: visitorMeta.referer,
                     userMessage: lastUserText,
                     assistantMessage: loggedAssistant,
                     reasoning: loggedReasoning,

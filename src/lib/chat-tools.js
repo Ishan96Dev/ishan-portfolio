@@ -154,11 +154,53 @@ export const TOOL_LABELS = {
     compare_projects: 'Comparing projects side-by-side',
     get_experience: 'Loading experience & company profiles',
     get_skills: 'Inspecting technical skills matrix',
-    match_job_description: 'Computing JD fit score & skill match',
+    match_job_description: 'Analyzing JD fit score & skill match',
     get_live_github_activity: 'Fetching live GitHub activity',
     navigate_to_section: 'Navigating portfolio section',
     get_resume_and_contact: 'Preparing resume & contact card',
 };
+
+export const TOOL_DONE_LABELS = {
+    search_projects: 'Searched portfolio projects',
+    compare_projects: 'Compared projects side-by-side',
+    get_experience: 'Loaded experience & company profiles',
+    get_skills: 'Inspected technical skills matrix',
+    match_job_description: 'Analyzed JD fit score & skill match',
+    get_live_github_activity: 'Fetched live GitHub activity',
+    navigate_to_section: 'Navigated portfolio section',
+    get_resume_and_contact: 'Prepared resume & contact card',
+};
+
+export function formatCompletedToolLabel(name, toolResult = null) {
+    if (name === 'search_projects' && typeof toolResult?.count === 'number') {
+        const n = toolResult.count;
+        return `Searched portfolio projects (${n} found)`;
+    }
+    if (name === 'compare_projects' && Array.isArray(toolResult?.compared)) {
+        return `Compared ${toolResult.compared.length} projects side-by-side`;
+    }
+    if (name === 'get_experience' && Array.isArray(toolResult?.experience)) {
+        const n = toolResult.experience.length;
+        return `Loaded experience (${n} ${n === 1 ? 'role' : 'roles'})`;
+    }
+    if (name === 'get_skills' && Array.isArray(toolResult?.categories)) {
+        const n = toolResult.categories.length;
+        return `Inspected skills matrix (${n} ${n === 1 ? 'domain' : 'domains'})`;
+    }
+    if (name === 'match_job_description' && typeof toolResult?.score === 'number') {
+        return `Analyzed JD fit (${toolResult.score}% match)`;
+    }
+    if (name === 'get_live_github_activity' && typeof toolResult?.publicRepos === 'number') {
+        return `Fetched live GitHub (${toolResult.publicRepos} repos)`;
+    }
+    if (name === 'navigate_to_section' && toolResult?.label) {
+        return `Navigated to ${toolResult.label}`;
+    }
+    if (TOOL_DONE_LABELS[name]) {
+        return TOOL_DONE_LABELS[name];
+    }
+    return `Completed ${name}`;
+}
 
 // Known skill canonical matcher for deterministic JD scoring
 const ISHAN_SKILL_INDEX = [

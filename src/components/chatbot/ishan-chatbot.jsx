@@ -55,8 +55,25 @@ import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 
 const THREADS_STORAGE_ID = 'ishan_ai_messenger_threads_v1';
 const VISITOR_STORAGE_ID = 'ishan_ai_visitor_id_v1';
+const VISIT_SESSION_ID = 'ishan_portfolio_visit_id_v1';
 const GREETING_STORAGE_ID = 'ishan_ai_greeting_dismissed_v1';
 const PROFILE_STORAGE_ID = 'ishan_ai_visitor_profile_v1';
+const EMAIL_CHECK_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function getVisitSessionId() {
+    try {
+        return window.sessionStorage.getItem(VISIT_SESSION_ID) || '';
+    } catch {
+        return '';
+    }
+}
+
+function isValidVisitorProfile(prof) {
+    if (!prof || typeof prof !== 'object') return false;
+    const name = String(prof.name || '').trim();
+    const email = String(prof.email || '').trim();
+    return name.length >= 2 && EMAIL_CHECK_RE.test(email);
+}
 
 const SECTION_PROMPTS = {
     hero: {
@@ -197,6 +214,35 @@ function stripMarkdownForSpeech(md) {
         .trim();
 }
 
+const TOOL_DONE_LABEL_FALLBACKS = {
+    search_projects: 'Searched portfolio projects',
+    compare_projects: 'Compared projects side-by-side',
+    get_experience: 'Loaded experience & company profiles',
+    get_skills: 'Inspected technical skills matrix',
+    match_job_description: 'Analyzed JD fit score & skill match',
+    get_live_github_activity: 'Fetched live GitHub activity',
+    navigate_to_section: 'Navigated portfolio section',
+    get_resume_and_contact: 'Prepared resume & contact card',
+};
+
+function toCompletedToolLabel(name, label, doneLabel) {
+    if (doneLabel) return doneLabel;
+    if (name && TOOL_DONE_LABEL_FALLBACKS[name]) return TOOL_DONE_LABEL_FALLBACKS[name];
+    const text = String(label || '').trim();
+    if (!text) return 'Completed tool';
+    return text
+        .replace(/^Searching\b/i, 'Searched')
+        .replace(/^Comparing\b/i, 'Compared')
+        .replace(/^Loading\b/i, 'Loaded')
+        .replace(/^Inspecting\b/i, 'Inspected')
+        .replace(/^Computing\b/i, 'Computed')
+        .replace(/^Analyzing\b/i, 'Analyzed')
+        .replace(/^Fetching\b/i, 'Fetched')
+        .replace(/^Navigating\b/i, 'Navigated')
+        .replace(/^Preparing\b/i, 'Prepared')
+        .replace(/^Running\b/i, 'Completed');
+}
+
 function ThinkingAccordion({ thinking, isStreaming }) {
     const [open, setOpen] = useState(false);
     if (!thinking) return null;
@@ -211,7 +257,7 @@ function ThinkingAccordion({ thinking, isStreaming }) {
             >
                 <span className="inline-flex items-center gap-1.5 font-medium">
                     <BrainCircuit size={12} className={`text-purple-400 ${isStreaming ? 'animate-pulse' : ''}`} />
-                    {isStreaming ? 'Reasoning…' : 'View Reasoning'}
+                    {isStreaming ? 'Thinking…' : 'Thought Process'}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[10px] text-neutral-500">
                     {open ? 'Hide' : 'Show'}
@@ -240,8 +286,12 @@ export function IshanChatbot() {
     const [visitorProfile, setVisitorProfile] = useState({ name: '', email: '', company: '' });
     const [profileDraft, setProfileDraft] = useState({ name: '', email: '', company: '' });
     const [showIntroCard, setShowIntroCard] = useState(false);
-    const [introDismissed, setIntroDismissed] = useState(false);
+    const [profileError, setProfileError] = useState('');
+    const [savingProfile, setSavingProfile] = useState(false);
+    const [pendingPrompt, setPendingPrompt] = useState(null);
     const [profileSavedToast, setProfileSavedToast] = useState(false);
+
+    const isProfileVerified = isValidVisitorProfile(visitorProfile);
 
     // Chat state
     const [mode, setMode] = useState('overview');
@@ -321,7 +371,6 @@ export function IshanChatbot() {
                             company: f.company || clean.company,
                         }));
                     }
-                    if (prof.skipped) setIntroDismissed(true);
                 }
             }
 
@@ -534,12 +583,16 @@ export function IshanChatbot() {
         }
     };
 
-    const promptOptionalVisitorIntro = useCallback(() => {
-        const hasInfo = Boolean(visitorProfile.name || visitorProfile.email || visitorProfile.company);
-        if (!hasInfo && !introDismissed) {
-            setShowIntroCard(true);
+    // Notify PortfolioVisitTracker whenever the visitor opens the chatbot
+    useEffect(() => {
+        if (isOpen && typeof window !== 'undefined') {
+            window.dispatchEvent(
+                new CustomEvent('ishan-chatbot-activity', {
+                    detail: { opened: true, sessionId: activeThreadId },
+                })
+            );
         }
-    }, [visitorProfile, introDismissed]);
+    }, [isOpen, activeThreadId]);
 
     const handleSaveVisitorProfile = async (e) => {
         e.preventDefault();
@@ -548,54 +601,68 @@ export function IshanChatbot() {
             email: profileDraft.email.trim().slice(0, 254),
             company: profileDraft.company.trim().slice(0, 120),
         };
-        setVisitorProfile(cleaned);
-        setShowIntroCard(false);
-        setIntroDismissed(true);
-        if (cleaned.name || cleaned.email || cleaned.company) {
+        if (cleaned.name.length < 2) {
+            setProfileError('Please enter your full name (at least 2 characters).');
+            return;
+        }
+        if (!EMAIL_CHECK_RE.test(cleaned.email)) {
+            setProfileError('Please enter a valid email address.');
+            return;
+        }
+
+        setProfileError('');
+        setSavingProfile(true);
+        try {
+            const res = await fetch('/api/chat/visitor', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sessionId: activeThreadId,
+                    visitorId,
+                    visitId: getVisitSessionId(),
+                    name: cleaned.name,
+                    email: cleaned.email,
+                    company: cleaned.company,
+                    activeSection,
+                }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setProfileError(json.error || 'Could not save your details. Please try again.');
+                return;
+            }
+
+            setVisitorProfile(cleaned);
+            setShowIntroCard(false);
             setContactForm((f) => ({
                 ...f,
                 name: f.name || cleaned.name,
                 email: f.email || cleaned.email,
                 company: f.company || cleaned.company,
             }));
-        }
-        try {
-            window.localStorage.setItem(PROFILE_STORAGE_ID, JSON.stringify({ ...cleaned, skipped: true }));
-        } catch {
-            /* ignore */
-        }
-
-        // Sync immediately to /api/chat/visitor so Ishan sees Name, Email & Company right away in /admin/chats
-        if (cleaned.name || cleaned.email || cleaned.company) {
             try {
-                await fetch('/api/chat/visitor', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        sessionId: activeThreadId,
-                        visitorId,
-                        name: cleaned.name,
-                        email: cleaned.email,
-                        company: cleaned.company,
-                        activeSection,
-                    }),
-                });
+                window.localStorage.setItem(PROFILE_STORAGE_ID, JSON.stringify(cleaned));
             } catch {
-                /* keep local copy; will also sync on next chat turn */
+                /* ignore */
             }
-        }
+            window.dispatchEvent(
+                new CustomEvent('ishan-chatbot-activity', {
+                    detail: { opened: true, used: true, sessionId: activeThreadId },
+                })
+            );
 
-        setProfileSavedToast(true);
-        setTimeout(() => setProfileSavedToast(false), 2400);
-    };
+            setProfileSavedToast(true);
+            setTimeout(() => setProfileSavedToast(false), 2600);
 
-    const handleSkipVisitorProfile = () => {
-        setShowIntroCard(false);
-        setIntroDismissed(true);
-        try {
-            window.localStorage.setItem(PROFILE_STORAGE_ID, JSON.stringify({ ...visitorProfile, skipped: true }));
+            if (pendingPrompt) {
+                const queued = pendingPrompt;
+                setPendingPrompt(null);
+                sendMessage(queued, { profileOverride: cleaned });
+            }
         } catch {
-            /* ignore */
+            setProfileError('Network error while checking in. Please try again.');
+        } finally {
+            setSavingProfile(false);
         }
     };
 
@@ -643,7 +710,6 @@ export function IshanChatbot() {
 
     // Record 👍/👎 feedback to backend /api/chat/feedback
     const submitFeedback = async (msg, msgIdx, rating, customComment = '') => {
-        promptOptionalVisitorIntro();
         const prevUserMsg = [...messages.slice(0, msgIdx)]
             .reverse()
             .find((m) => m.role === 'user');
@@ -707,6 +773,16 @@ export function IshanChatbot() {
                 setInterimTranscript('');
             }
 
+            const effectiveProfile = opts.profileOverride || visitorProfile;
+            if (!isValidVisitorProfile(effectiveProfile)) {
+                setPendingPrompt(text);
+                setActiveTab('chat');
+                setIsOpen(true);
+                setShowGreeting(false);
+                setProfileError('Please enter your name and email address to unlock Ishan AI.');
+                return;
+            }
+
             setErrorBanner('');
             setVoiceMessage('');
             setStatusNote('');
@@ -714,8 +790,14 @@ export function IshanChatbot() {
             setActiveTab('chat');
             setIsOpen(true);
             setShowGreeting(false);
-            promptOptionalVisitorIntro();
             if (overrideText === undefined) setInput('');
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(
+                    new CustomEvent('ishan-chatbot-activity', {
+                        detail: { opened: true, used: true, sessionId: activeThreadId },
+                    })
+                );
+            }
 
             const userMsg = {
                 id: `u_${Date.now()}`,
@@ -771,13 +853,24 @@ export function IshanChatbot() {
                         activeSection,
                         sessionId: activeThreadId,
                         visitorId,
-                        visitorProfile,
+                        visitId: getVisitSessionId(),
+                        visitorProfile: effectiveProfile,
                     }),
                     signal: controller.signal,
                 });
 
                 if (!res.ok) {
                     const errJson = await res.json().catch(() => ({}));
+                    if (errJson.code === 'VISITOR_INFO_REQUIRED') {
+                        setPendingPrompt(text);
+                        setProfileError(errJson.error || 'Please enter your name and valid email address.');
+                        setShowIntroCard(true);
+                        updateActiveThread((t) => ({
+                            ...t,
+                            messages: t.messages.filter((m) => m.id !== assistantId && m.id !== userMsg.id),
+                        }));
+                        return;
+                    }
                     const errMsg =
                         errJson.error ||
                         (res.status === 429
@@ -854,7 +947,13 @@ export function IshanChatbot() {
                                 messages: t.messages.map((m) => {
                                     if (m.id !== assistantId) return m;
                                     const updatedTools = (m.tools || []).map((tl) =>
-                                        tl.id === ev.id ? { ...tl, done: true } : tl
+                                        tl.id === ev.id
+                                            ? {
+                                                  ...tl,
+                                                  done: true,
+                                                  doneLabel: toCompletedToolLabel(ev.name || tl.name, tl.label, ev.doneLabel),
+                                              }
+                                            : tl
                                     );
                                     const nextWidgets = ev.widget
                                         ? [...(m.widgets || []), ev.widget]
@@ -915,7 +1014,6 @@ export function IshanChatbot() {
             activeThreadId,
             visitorId,
             visitorProfile,
-            promptOptionalVisitorIntro,
             updateActiveThread,
             handleNavigateSection,
         ]
@@ -1497,20 +1595,22 @@ export function IshanChatbot() {
                                         <PreviewTooltip
                                             variant="detail"
                                             side="bottom"
-                                            title={visitorProfile.name ? `Your Info: ${visitorProfile.name}` : 'Your Info (Optional)'}
-                                            description="Optionally share Name, Email & Company with Ishan"
+                                            title={isProfileVerified ? `Checked in: ${visitorProfile.name}` : 'Check-In Required'}
+                                            description={isProfileVerified ? `${visitorProfile.email} — Click to update` : 'Name & Email required to chat'}
                                         >
                                             <button
                                                 type="button"
                                                 onClick={() => {
+                                                    if (!isProfileVerified) return;
                                                     setProfileDraft(visitorProfile);
+                                                    setProfileError('');
                                                     setShowIntroCard((v) => !v);
                                                 }}
-                                                aria-label="Edit your optional contact details"
+                                                aria-label="Edit your checked-in contact details"
                                                 className={`p-1.5 rounded-lg text-xs transition-colors ${
-                                                    visitorProfile.name || visitorProfile.email || showIntroCard
+                                                    isProfileVerified || showIntroCard
                                                         ? 'bg-teal-500/15 text-teal-300 border border-teal-500/35'
-                                                        : 'text-neutral-400 hover:text-neutral-100 hover:bg-white/5 border border-transparent'
+                                                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/35'
                                                 }`}
                                             >
                                                 <UserCheck size={14} />
@@ -1661,9 +1761,9 @@ export function IshanChatbot() {
                                     )}
                                 </AnimatePresence>
 
-                                {/* Optional Visitor Info Card (Name, Email, Company — triggered on action or edit click) */}
+                                {/* Edit Verified Visitor Info Card (only when already checked in and user clicks edit) */}
                                 <AnimatePresence>
-                                    {showIntroCard && (
+                                    {isProfileVerified && showIntroCard && (
                                         <motion.form
                                             onSubmit={handleSaveVisitorProfile}
                                             initial={{ opacity: 0, height: 0 }}
@@ -1674,37 +1774,48 @@ export function IshanChatbot() {
                                             <div className="flex items-center justify-between gap-2 mb-2">
                                                 <span className="text-[11px] font-semibold text-teal-300 inline-flex items-center gap-1.5">
                                                     <UserCheck size={12} aria-hidden="true" />
-                                                    Quick Intro (Optional) — so Ishan knows who reached out
+                                                    Update Your Check-In Details
                                                 </span>
                                                 <button
                                                     type="button"
-                                                    onClick={handleSkipVisitorProfile}
-                                                    aria-label="Skip optional intro"
+                                                    onClick={() => {
+                                                        setShowIntroCard(false);
+                                                        setProfileError('');
+                                                    }}
+                                                    aria-label="Close profile editor"
                                                     className="text-[10.5px] text-neutral-400 hover:text-white"
                                                 >
-                                                    Skip
+                                                    Cancel
                                                 </button>
                                             </div>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                                 <input
                                                     type="text"
+                                                    required
+                                                    minLength={2}
                                                     maxLength={120}
                                                     value={profileDraft.name}
                                                     onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
-                                                    placeholder="Your Name (optional)"
-                                                    aria-label="Your Name (optional)"
+                                                    placeholder="Full Name *"
+                                                    aria-label="Full Name (required)"
                                                     className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-[11.5px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                                 />
                                                 <input
                                                     type="email"
+                                                    required
                                                     maxLength={254}
                                                     value={profileDraft.email}
                                                     onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
-                                                    placeholder="Your Email (optional)"
-                                                    aria-label="Your Email (optional)"
+                                                    placeholder="Email Address *"
+                                                    aria-label="Email Address (required)"
                                                     className="w-full px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-[11.5px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                                 />
                                             </div>
+                                            {profileError && (
+                                                <p role="alert" className="text-[10.5px] text-rose-300 mt-1.5">
+                                                    {profileError}
+                                                </p>
+                                            )}
                                             <div className="flex items-center gap-1.5 mt-1.5">
                                                 <div className="relative flex-1">
                                                     <Building2 size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-500" aria-hidden="true" />
@@ -1713,16 +1824,17 @@ export function IshanChatbot() {
                                                         maxLength={120}
                                                         value={profileDraft.company}
                                                         onChange={(e) => setProfileDraft((p) => ({ ...p, company: e.target.value }))}
-                                                        placeholder="Company / Organization (optional)"
-                                                        aria-label="Company (optional)"
+                                                        placeholder="Company / Role (optional)"
+                                                        aria-label="Company or Role (optional)"
                                                         className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-[11.5px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                                                     />
                                                 </div>
                                                 <button
                                                     type="submit"
-                                                    className="px-3 py-1.5 rounded-lg bg-teal-500 text-neutral-950 font-bold text-[11px] hover:bg-teal-400 transition-colors flex-shrink-0"
+                                                    disabled={savingProfile}
+                                                    className="px-3 py-1.5 rounded-lg bg-teal-500 text-neutral-950 font-bold text-[11px] hover:bg-teal-400 disabled:opacity-50 transition-colors flex-shrink-0"
                                                 >
-                                                    Save
+                                                    {savingProfile ? 'Saving…' : 'Update'}
                                                 </button>
                                             </div>
                                         </motion.form>
@@ -1731,10 +1843,119 @@ export function IshanChatbot() {
 
                                 {profileSavedToast && (
                                     <div className="px-3 py-1 bg-emerald-500/15 border-b border-emerald-500/25 text-[10.5px] text-emerald-300 text-center flex-shrink-0">
-                                        Thanks{visitorProfile.name ? `, ${visitorProfile.name}` : ''}! Your details are linked to this session.
+                                        Checked in as {visitorProfile.name} — ready to chat!
                                     </div>
                                 )}
 
+                                {/* STRICT COMPULSORY VISITOR CHECK-IN GATE (Blocks chat until Name & Email are saved) */}
+                                {!isProfileVerified ? (
+                                    <div className="flex-1 overflow-y-auto p-4 flex items-center justify-center">
+                                        <form
+                                            onSubmit={handleSaveVisitorProfile}
+                                            className="w-full max-w-sm rounded-2xl border border-teal-500/25 bg-[#0c111b] p-4 sm:p-5 space-y-3.5 shadow-xl"
+                                        >
+                                            <div className="flex items-start gap-3">
+                                                <div className="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-400 shrink-0">
+                                                    <UserCheck size={17} aria-hidden="true" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <h3 className="text-xs sm:text-[13px] font-bold text-neutral-100">
+                                                        Quick Check-In Required
+                                                    </h3>
+                                                    <p className="text-[11px] text-neutral-400 leading-relaxed mt-0.5">
+                                                        Enter your name and email to unlock <strong className="text-neutral-200">Ishan AI</strong> so Ishan knows who inquired about his work.
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            {pendingPrompt && (
+                                                <div className="px-2.5 py-2 rounded-xl bg-teal-500/10 border border-teal-500/25 text-[11px] text-teal-200 leading-snug">
+                                                    <span className="text-[9.5px] uppercase tracking-wider font-bold text-teal-400 block mb-0.5">
+                                                        Ready to ask right after check-in
+                                                    </span>
+                                                    <span className="line-clamp-2">&ldquo;{pendingPrompt}&rdquo;</span>
+                                                </div>
+                                            )}
+
+                                            <div className="space-y-2.5">
+                                                <div>
+                                                    <label htmlFor="chatbot-checkin-name" className="block text-[11px] font-medium text-neutral-300 mb-1">
+                                                        Full Name <span className="text-rose-400">*</span>
+                                                    </label>
+                                                    <input
+                                                        id="chatbot-checkin-name"
+                                                        type="text"
+                                                        required
+                                                        minLength={2}
+                                                        maxLength={120}
+                                                        autoComplete="name"
+                                                        value={profileDraft.name}
+                                                        onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
+                                                        placeholder="e.g. Priya Nair"
+                                                        className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label htmlFor="chatbot-checkin-email" className="block text-[11px] font-medium text-neutral-300 mb-1">
+                                                        Email Address <span className="text-rose-400">*</span>
+                                                    </label>
+                                                    <input
+                                                        id="chatbot-checkin-email"
+                                                        type="email"
+                                                        required
+                                                        maxLength={254}
+                                                        autoComplete="email"
+                                                        value={profileDraft.email}
+                                                        onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
+                                                        placeholder="you@company.com"
+                                                        className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label htmlFor="chatbot-checkin-company" className="block text-[11px] font-medium text-neutral-400 mb-1">
+                                                        Company / Organization <span className="text-neutral-500">(optional)</span>
+                                                    </label>
+                                                    <div className="relative">
+                                                        <Building2 size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" aria-hidden="true" />
+                                                        <input
+                                                            id="chatbot-checkin-company"
+                                                            type="text"
+                                                            maxLength={120}
+                                                            autoComplete="organization"
+                                                            value={profileDraft.company}
+                                                            onChange={(e) => setProfileDraft((p) => ({ ...p, company: e.target.value }))}
+                                                            placeholder="Company or Recruiter Team"
+                                                            className="w-full pl-8 pr-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/70"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {profileError && (
+                                                <p role="alert" className="text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-lg px-2.5 py-1.5">
+                                                    {profileError}
+                                                </p>
+                                            )}
+
+                                            <button
+                                                type="submit"
+                                                disabled={savingProfile}
+                                                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-blue-500 text-neutral-950 font-bold text-xs hover:brightness-110 disabled:opacity-50 transition-all"
+                                            >
+                                                {savingProfile
+                                                    ? 'Verifying & Unlocking…'
+                                                    : pendingPrompt
+                                                      ? 'Continue & Ask Question'
+                                                      : 'Unlock Ishan AI'}
+                                            </button>
+
+                                            <p className="text-[10px] text-neutral-500 text-center">
+                                                Visible only to Ishan Chakraborty in his private portfolio inbox.
+                                            </p>
+                                        </form>
+                                    </div>
+                                ) : (
+                                <>
                                 {/* Messages Scroll Area */}
                                 <div
                                     className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 space-y-4"
@@ -1816,21 +2037,32 @@ export function IshanChatbot() {
                                                                     />
                                                                 )}
 
-                                                                {/* 2. Live Tool Execution Pills */}
+                                                                {/* 2. Dynamic Tool Execution Pills (Running vs. Completed Tense) */}
                                                                 {msg.tools && msg.tools.length > 0 && (
                                                                     <div className="flex flex-wrap gap-1.5 mb-2">
-                                                                        {msg.tools.map((tl) => (
-                                                                            <span
-                                                                                key={tl.id}
-                                                                                className="inline-flex items-center gap-1 text-[10.5px] px-2 py-0.5 rounded-full bg-white/[0.04] border border-neutral-700/80 text-neutral-300"
-                                                                            >
-                                                                                <Wrench
-                                                                                    size={10}
-                                                                                    className={tl.done ? 'text-emerald-400' : 'text-teal-400 animate-spin'}
-                                                                                />
-                                                                                {tl.done ? `✓ ${tl.label}` : `${tl.label}…`}
-                                                                            </span>
-                                                                        ))}
+                                                                        {msg.tools.map((tl) => {
+                                                                            const isDone = Boolean(tl.done || !msgStreaming);
+                                                                            const displayLabel = isDone
+                                                                                ? toCompletedToolLabel(tl.name, tl.label, tl.doneLabel)
+                                                                                : `${tl.label}…`;
+                                                                            return (
+                                                                                <span
+                                                                                    key={tl.id}
+                                                                                    className={`inline-flex items-center gap-1.5 text-[10.5px] px-2.5 py-0.5 rounded-full border transition-colors ${
+                                                                                        isDone
+                                                                                            ? 'bg-emerald-500/[0.08] border-emerald-500/25 text-emerald-200'
+                                                                                            : 'bg-teal-500/[0.08] border-teal-500/30 text-teal-200'
+                                                                                    }`}
+                                                                                >
+                                                                                    {isDone ? (
+                                                                                        <Check size={10} className="text-emerald-400 shrink-0" />
+                                                                                    ) : (
+                                                                                        <Wrench size={10} className="text-teal-400 animate-spin shrink-0" />
+                                                                                    )}
+                                                                                    <span>{displayLabel}</span>
+                                                                                </span>
+                                                                            );
+                                                                        })}
                                                                     </div>
                                                                 )}
 
@@ -2195,10 +2427,12 @@ export function IshanChatbot() {
                                                 ? `${input.length}/4000`
                                                 : rateMeta && rateMeta.remainingMinute <= 4
                                                   ? `${rateMeta.remainingMinute} msgs left this min`
-                                                  : 'Portfolio-only AI · Protected'}
+                                                  : `Signed in as ${visitorProfile.name}`}
                                         </span>
                                     </div>
                                 </div>
+                                </>
+                                )}
                             </div>
                         )}
 

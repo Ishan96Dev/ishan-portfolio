@@ -338,8 +338,8 @@ export function ChatMarkdown({ content }) {
                 }
                 if (block.type === 'table') {
                     return (
-                        <div key={idx} className="my-2 overflow-x-auto rounded-lg border border-neutral-800">
-                            <table className="w-full text-left text-xs border-collapse">
+                        <div key={idx} className="my-2 overflow-x-auto rounded-lg border border-neutral-800 max-w-full">
+                            <table className="min-w-full text-left text-[11.5px] border-collapse">
                                 <thead className="bg-neutral-900/90 text-neutral-200 border-b border-neutral-800">
                                     <tr>
                                         {block.headers.map((h, hi) => (
@@ -353,7 +353,7 @@ export function ChatMarkdown({ content }) {
                                     {block.rows.map((row, ri) => (
                                         <tr key={ri} className="hover:bg-white/[0.02]">
                                             {row.map((cell, ci) => (
-                                                <td key={ci} className="px-2.5 py-1.5 text-neutral-300 align-top">
+                                                <td key={ci} className="px-2.5 py-1.5 text-neutral-300 align-top whitespace-normal">
                                                     {renderInline(cell, `td-${idx}-${ri}-${ci}`)}
                                                 </td>
                                             ))}
