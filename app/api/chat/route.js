@@ -1,0 +1,453 @@
+import { NextResponse } from 'next/server';
+import {
+    getClientIp,
+    checkRateLimit,
+    validateOrigin,
+    validateChatPayload,
+    buildSystemPrompt,
+    RATE_LIMIT_PER_MINUTE,
+} from '@/lib/chat-security';
+import {
+    CHAT_TOOLS,
+    TOOL_LABELS,
+    executeChatTool,
+    buildFollowUpSuggestions,
+} from '@/lib/chat-tools';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
+const DEFAULT_MODEL = process.env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash';
+const FALLBACK_MODEL = process.env.NVIDIA_FALLBACK_MODEL || '';
+const MAX_BODY_BYTES = 32 * 1024;
+const MAX_TOOL_ROUNDS = 3;
+const UPSTREAM_TIMEOUT_MS = 28000;
+
+function sseFrame(obj) {
+    return `data: ${JSON.stringify(obj)}\n\n`;
+}
+
+/**
+ * Consume one OpenAI-compatible SSE stream from NVIDIA NIM.
+ * Streams `reasoning_content` as `thinking` events, `content` as `token` events,
+ * and accumulates any streamed `tool_calls`.
+ */
+async function callNvidiaStream({ apiKey, model, messages, useTools, emit, signal }) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(new Error('Upstream timeout')), UPSTREAM_TIMEOUT_MS);
+
+    const onParentAbort = () => controller.abort(new Error('Client aborted'));
+    if (signal) {
+        if (signal.aborted) {
+            clearTimeout(timeoutId);
+            throw new Error('Client aborted');
+        }
+        signal.addEventListener('abort', onParentAbort, { once: true });
+    }
+
+    try {
+        const payload = {
+            model,
+            max_tokens: 1024,
+            stream: true,
+            temperature: 0.5,
+            top_p: 1,
+            frequency_penalty: 0,
+            presence_penalty: 0,
+            messages,
+        };
+
+        if (useTools) {
+            payload.tools = CHAT_TOOLS;
+            payload.tool_choice = 'auto';
+        }
+
+        const res = await fetch(NVIDIA_URL, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${apiKey}`,
+                'Content-Type': 'application/json',
+                Accept: 'text/event-stream',
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+        });
+
+        if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            const err = new Error(`NVIDIA API error (${res.status})`);
+            err.status = res.status;
+            err.detail = errText.slice(0, 300);
+            throw err;
+        }
+
+        if (!res.body) {
+            throw new Error('Empty upstream response stream');
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let fullContent = '';
+        let fullReasoning = '';
+        /** @type {Map<number, { id: string, type: string, function: { name: string, arguments: string } }>} */
+        const toolCallMap = new Map();
+
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            let nlIdx;
+            while ((nlIdx = buffer.indexOf('\n')) !== -1) {
+                const line = buffer.slice(0, nlIdx).trim();
+                buffer = buffer.slice(nlIdx + 1);
+                if (!line || !line.startsWith('data:')) continue;
+                const dataStr = line.slice(5).trim();
+                if (dataStr === '[DONE]') continue;
+
+                let chunk;
+                try {
+                    chunk = JSON.parse(dataStr);
+                } catch {
+                    continue;
+                }
+
+                const delta = chunk?.choices?.[0]?.delta;
+                if (!delta) continue;
+
+                const reasoningDelta = delta.reasoning_content ?? delta.reasoning;
+                if (typeof reasoningDelta === 'string' && reasoningDelta.length > 0) {
+                    fullReasoning += reasoningDelta;
+                    emit({ type: 'thinking', delta: reasoningDelta });
+                }
+
+                if (typeof delta.content === 'string' && delta.content.length > 0) {
+                    fullContent += delta.content;
+                    emit({ type: 'token', delta: delta.content });
+                }
+
+                if (Array.isArray(delta.tool_calls)) {
+                    for (const tc of delta.tool_calls) {
+                        const idx = typeof tc.index === 'number' ? tc.index : 0;
+                        const prev = toolCallMap.get(idx) || {
+                            id: tc.id || `call_${Date.now()}_${idx}`,
+                            type: 'function',
+                            function: { name: '', arguments: '' },
+                        };
+                        if (tc.id) prev.id = tc.id;
+                        if (tc.function?.name) prev.function.name += tc.function.name;
+                        if (tc.function?.arguments) prev.function.arguments += tc.function.arguments;
+                        toolCallMap.set(idx, prev);
+                    }
+                }
+            }
+        }
+
+        const toolCalls = Array.from(toolCallMap.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([, v]) => v)
+            .filter((tc) => tc.function.name);
+
+        return { content: fullContent, reasoning: fullReasoning, toolCalls };
+    } finally {
+        clearTimeout(timeoutId);
+        if (signal) signal.removeEventListener('abort', onParentAbort);
+    }
+}
+
+/**
+ * Deterministic grounded portfolio fallback if NVIDIA NIM temporarily times out
+ * or is overloaded — ensures visitors STILL get rich tool cards & accurate info.
+ */
+async function runGroundedFallback({ userText, activeSection, emit }) {
+    const q = userText.toLowerCase();
+    const usedTools = [];
+    let summary = '';
+
+    const isOffTopic =
+        !/ishan|mse|msei|mdash|katonic|sectona|project|relaynest|creator|nexus|yesbill|docforge|resume|skill|stack|experience|github|contact|email|hire|job|jd|role|fit|tour|architect|python|next|node|rag|agent|qa|vapt|mcp|fintech|portfolio|about|hello|hi|hey|who|help|compare/.test(
+            q
+        ) && q.length < 180;
+
+    if (isOffTopic) {
+        summary =
+            "I'm **Ishan AI**, focused strictly on **Ishan Chakraborty's** portfolio, career, projects, and hiring inquiries.\n\nTry asking me about:\n- His **Sr. Executive (Technology)** work at **Metropolitan Stock Exchange of India (MSE)** (MDash, Inspection App, `.exe` tools, VAPT)\n- His live AI & Full Stack projects (**Creator Nexus Studio**, **RelayNest**, **YesBill**, **DocForge**)\n- Or paste a **Job Description (JD)** to get an instant role-fit breakdown!";
+        emit({ type: 'token', delta: summary });
+        return usedTools;
+    }
+
+    if (q.includes('tour') || q.includes('walk me') || q.includes('navigate') || q.includes('scroll to') || q.includes('go to')) {
+        const target =
+            q.includes('experience') ? 'experience'
+            : q.includes('project') ? 'projects'
+            : q.includes('skill') ? 'skills'
+            : q.includes('architect') ? 'architecture'
+            : q.includes('contact') ? 'contact'
+            : q.includes('github') ? 'github'
+            : activeSection === 'hero' ? 'experience' : 'projects';
+        const res = await executeChatTool('navigate_to_section', { section: target, tourStep: true });
+        usedTools.push('navigate_to_section');
+        if (res.action) emit({ type: 'action', action: res.action });
+        if (res.widget) emit({ type: 'tool_result', id: 'fb_tour', name: 'navigate_to_section', widget: res.widget });
+        summary = `I've scrolled you directly to **${res.toolResult.label}**. ${res.toolResult.summary}\n\nClick **Next** on the card above or ask me anything about this section!`;
+    } else if (q.includes('jd') || q.includes('job description') || q.includes('good fit') || q.includes('requirements') || q.length > 260) {
+        const words = userText.match(/[A-Za-z0-9#+.\/-]{2,}/g) || [];
+        const res = await executeChatTool('match_job_description', {
+            roleTitle: 'Submitted Role / JD Analysis',
+            requiredSkills: words.slice(0, 35),
+            jdSummary: userText.slice(0, 800),
+        });
+        usedTools.push('match_job_description');
+        emit({ type: 'tool_result', id: 'fb_jd', name: 'match_job_description', widget: res.widget });
+        summary = `Here is Ishan's **JD Fit Analysis (${res.toolResult.score}% — ${res.toolResult.verdict})** based on his 4+ years across **MSE (FinTech Full Stack)**, **Katonic.ai (AI/ML & QA)**, and 15+ production projects.\n\n> **Note:** NVIDIA NIM took longer than expected to respond, so I computed this instant grounded fit breakdown directly from Ishan's portfolio data.`;
+    } else if (q.includes('compare')) {
+        const res = await executeChatTool('compare_projects', {
+            projectNames: ['Creator Nexus Studio', 'RelayNest', 'YesBill'],
+        });
+        usedTools.push('compare_projects');
+        emit({ type: 'tool_result', id: 'fb_cmp', name: 'compare_projects', widget: res.widget });
+        summary = `Here is a side-by-side comparison of Ishan's flagship live applications (**Creator Nexus Studio**, **RelayNest**, and **YesBill**). Each links directly to its live deployment and GitHub repository.`;
+    } else if (q.includes('github') || q.includes('repo')) {
+        const res = await executeChatTool('get_live_github_activity', {});
+        usedTools.push('get_live_github_activity');
+        emit({ type: 'tool_result', id: 'fb_gh', name: 'get_live_github_activity', widget: res.widget });
+        summary = `Here is Ishan's latest GitHub snapshot (**${res.toolResult.publicRepos} public repositories**), led by **creator-nexus-studio** and **relaynest**.`;
+    } else if (q.includes('resume') || q.includes('contact') || q.includes('email') || q.includes('hire') || q.includes('linkedin') || q.includes('phone')) {
+        const res = await executeChatTool('get_resume_and_contact', {});
+        usedTools.push('get_resume_and_contact');
+        emit({ type: 'tool_result', id: 'fb_contact', name: 'get_resume_and_contact', widget: res.widget });
+        summary = `You can download **Ishan Chakraborty's Resume PDF** or copy his direct email above, or switch to the **Contact** tab at the bottom of this widget to draft a message right away.`;
+    } else if (q.includes('mse') || q.includes('mdash') || q.includes('katonic') || q.includes('sectona') || q.includes('experience') || q.includes('work') || q.includes('company') || q.includes('vapt') || q.includes('inspection') || q.includes('exe')) {
+        const company = q.includes('katonic') ? 'Katonic' : q.includes('sectona') ? 'Sectona' : q.includes('mse') || q.includes('mdash') ? 'MSE' : 'all';
+        const res = await executeChatTool('get_experience', { company });
+        usedTools.push('get_experience');
+        emit({ type: 'tool_result', id: 'fb_exp', name: 'get_experience', widget: res.widget });
+        summary = `Ishan is currently **Sr. Executive (Technology)** at **Metropolitan Stock Exchange of India (MSE)** ([mseindia.com](https://mseindia.com), June 12, 2026 – Present), where he built **MDash** & **MDash Copilot**, supports the official MSE website, maintains the **Inspection App (Bulk & Block Deals)**, engineers standalone C#/Python/Node.js `.exe` automation utilities, and remediates **VAPT & cybersecurity audit findings**.`;
+    } else if (q.includes('skill') || q.includes('tech') || q.includes('stack') || q.includes('language') || q.includes('qa') || q.includes('database')) {
+        const res = await executeChatTool('get_skills', { category: 'all' });
+        usedTools.push('get_skills');
+        emit({ type: 'tool_result', id: 'fb_skills', name: 'get_skills', widget: res.widget });
+        summary = `Ishan works across **Full Stack (Next.js, React, Python/FastAPI, Node.js/Express, C#)**, **AI/ML & Agentic RAG (OpenAI, Gemini, Claude, NVIDIA NIM, LangChain, CrewAI, MCP, Milvus)**, **Databases/Infra (MS SQL Server, PostgreSQL, Linux, Docker)**, and **QA & VAPT Security**.`;
+    } else {
+        const res = await executeChatTool('search_projects', { query: userText });
+        usedTools.push('search_projects');
+        emit({ type: 'tool_result', id: 'fb_proj', name: 'search_projects', widget: res.widget });
+        summary = `Here are Ishan's top projects matching your query — including **Creator Nexus Studio** (live dual YouTube & Instagram hub), **RelayNest** (no-code Telegram bot & AI agent platform), and **YesBill** (AI billing tracker). Click **Live App** or **GitHub** on any card to explore!`;
+    }
+
+    emit({ type: 'token', delta: summary });
+    return usedTools;
+}
+
+export async function POST(request) {
+    // 1. Same-origin protection
+    if (!validateOrigin(request)) {
+        return NextResponse.json({ error: 'Forbidden origin.' }, { status: 403 });
+    }
+
+    // 2. Per-IP sliding-window rate limiting
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(ip);
+    const rateHeaders = {
+        'X-RateLimit-Limit': String(RATE_LIMIT_PER_MINUTE),
+        'X-RateLimit-Remaining': String(limit.remainingMinute),
+        'X-RateLimit-Remaining-Day': String(limit.remainingDay),
+        'Cache-Control': 'no-store',
+    };
+
+    if (!limit.allowed) {
+        return NextResponse.json(
+            { error: limit.reason, retryAfter: limit.retryAfterSec },
+            {
+                status: 429,
+                headers: {
+                    ...rateHeaders,
+                    'Retry-After': String(limit.retryAfterSec),
+                },
+            }
+        );
+    }
+
+    // 3. Body size & JSON validation
+    let rawText = '';
+    try {
+        rawText = await request.text();
+        if (rawText.length > MAX_BODY_BYTES) {
+            return NextResponse.json(
+                { error: 'Request payload too large.' },
+                { status: 413, headers: rateHeaders }
+            );
+        }
+    } catch {
+        return NextResponse.json({ error: 'Could not read request body.' }, { status: 400, headers: rateHeaders });
+    }
+
+    let parsedBody;
+    try {
+        parsedBody = JSON.parse(rawText);
+    } catch {
+        return NextResponse.json({ error: 'Malformed JSON body.' }, { status: 400, headers: rateHeaders });
+    }
+
+    const validated = validateChatPayload(parsedBody);
+    if (!validated.ok) {
+        return NextResponse.json({ error: validated.error }, { status: 400, headers: rateHeaders });
+    }
+
+    const apiKey = process.env.NVIDIA_API_KEY;
+    const { messages: userMessages, mode, activeSection } = validated;
+    const lastUserText = userMessages[userMessages.length - 1]?.content || '';
+
+    const encoder = new TextEncoder();
+
+    const stream = new ReadableStream({
+        async start(controller) {
+            const emit = (eventObj) => {
+                try {
+                    controller.enqueue(encoder.encode(sseFrame(eventObj)));
+                } catch {
+                    /* stream already closed */
+                }
+            };
+
+            emit({
+                type: 'meta',
+                remainingMinute: limit.remainingMinute,
+                remainingDay: limit.remainingDay,
+                model: DEFAULT_MODEL,
+            });
+
+            const usedTools = [];
+
+            try {
+                if (!apiKey) {
+                    const fbTools = await runGroundedFallback({
+                        userText: lastUserText,
+                        activeSection,
+                        emit,
+                    });
+                    usedTools.push(...fbTools);
+                } else {
+                    const systemPrompt = buildSystemPrompt({ mode, activeSection });
+                    const conversation = [
+                        { role: 'system', content: systemPrompt },
+                        ...userMessages,
+                    ];
+
+                    let activeModel = DEFAULT_MODEL;
+                    let completed = false;
+
+                    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+                        let result;
+                        try {
+                            result = await callNvidiaStream({
+                                apiKey,
+                                model: activeModel,
+                                messages: conversation,
+                                useTools: round < MAX_TOOL_ROUNDS,
+                                emit,
+                                signal: request.signal,
+                            });
+                        } catch (err) {
+                            // If primary fails on round 0 and a fallback model is configured, try fallback model
+                            if (round === 0 && FALLBACK_MODEL && activeModel !== FALLBACK_MODEL && !request.signal?.aborted) {
+                                activeModel = FALLBACK_MODEL;
+                                emit({ type: 'status', text: 'Switching to fast backup model…' });
+                                result = await callNvidiaStream({
+                                    apiKey,
+                                    model: activeModel,
+                                    messages: conversation,
+                                    useTools: true,
+                                    emit,
+                                    signal: request.signal,
+                                });
+                            } else {
+                                throw err;
+                            }
+                        }
+
+                        if (!result.toolCalls || result.toolCalls.length === 0) {
+                            completed = true;
+                            break;
+                        }
+
+                        // Execute requested tool calls and stream interactive widget cards to UI
+                        conversation.push({
+                            role: 'assistant',
+                            content: result.content || null,
+                            tool_calls: result.toolCalls,
+                        });
+
+                        for (const tc of result.toolCalls) {
+                            const fnName = tc.function.name;
+                            usedTools.push(fnName);
+                            emit({
+                                type: 'tool_start',
+                                id: tc.id,
+                                name: fnName,
+                                label: TOOL_LABELS[fnName] || `Running ${fnName}`,
+                            });
+
+                            const execRes = await executeChatTool(fnName, tc.function.arguments);
+
+                            if (execRes.action) {
+                                emit({ type: 'action', action: execRes.action });
+                            }
+                            emit({
+                                type: 'tool_result',
+                                id: tc.id,
+                                name: fnName,
+                                widget: execRes.widget || null,
+                            });
+
+                            conversation.push({
+                                role: 'tool',
+                                tool_call_id: tc.id,
+                                name: fnName,
+                                content: JSON.stringify(execRes.toolResult),
+                            });
+                        }
+                    }
+
+                    if (!completed) {
+                        emit({
+                            type: 'token',
+                            delta: '\n\nLet me know if you would like to explore any of these details further!',
+                        });
+                    }
+                }
+            } catch (err) {
+                if (request.signal?.aborted) {
+                    controller.close();
+                    return;
+                }
+                // Graceful grounded fallback so visitor gets an immediate helpful answer + rich cards
+                const fbTools = await runGroundedFallback({
+                    userText: lastUserText,
+                    activeSection,
+                    emit,
+                });
+                usedTools.push(...fbTools);
+            }
+
+            emit({
+                type: 'suggestions',
+                items: buildFollowUpSuggestions({ usedTools, activeSection, mode }),
+            });
+            emit({ type: 'done' });
+            controller.close();
+        },
+    });
+
+    return new Response(stream, {
+        status: 200,
+        headers: {
+            ...rateHeaders,
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'X-Accel-Buffering': 'no',
+            Connection: 'keep-alive',
+        },
+    });
+}

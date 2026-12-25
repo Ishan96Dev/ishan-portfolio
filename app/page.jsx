@@ -9,6 +9,7 @@ import { ArchitectureSection } from '@/components/architecture-section';
 import { CurrentlyExploringSection } from '@/components/currently-exploring-section';
 import { ContactSection } from '@/components/contact-section';
 import { Footer } from '@/components/ui/footer';
+import { IshanChatbot } from '@/components/chatbot/ishan-chatbot';
 
 export default function Home() {
     return (
@@ -33,6 +34,7 @@ export default function Home() {
                 <ContactSection />
             </main>
             <Footer />
+            <IshanChatbot />
         </div>
     );
 }
