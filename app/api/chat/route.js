@@ -21,13 +21,15 @@ import { DEFAULT_CHAT_MODEL, getApiModelId, getChatModelMeta } from '@/lib/chat-
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const DEFAULT_MODEL = DEFAULT_CHAT_MODEL;
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 4;
-const CONNECT_TIMEOUT_MS = 28000;
-const STREAM_TOTAL_TIMEOUT_MS = 55000;
+const INSTANT_CONNECT_TIMEOUT_MS = 16000;
+const ONDEMAND_CONNECT_TIMEOUT_MS = 6500;
+const STREAM_TOTAL_TIMEOUT_MS = 52000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function sseFrame(obj) {
@@ -161,8 +163,73 @@ async function callNvidiaStream({
         let fullContent = '';
         let fullReasoning = '';
         let usage = null;
+        // Support models that emit inline <think>...</think> tags inside delta.content
+        let inThinkTag = false;
+        let tagCarry = '';
         /** @type {Map<number, { id: string, type: string, function: { name: string, arguments: string } }>} */
         const toolCallMap = new Map();
+
+        const emitContentChunk = (chunkStr) => {
+            if (!chunkStr) return;
+            let text = tagCarry + chunkStr;
+            tagCarry = '';
+
+            while (text.length > 0) {
+                if (inThinkTag) {
+                    const endIdx = text.indexOf('</think>');
+                    if (endIdx !== -1) {
+                        const part = text.slice(0, endIdx);
+                        if (part) {
+                            fullReasoning += part;
+                            emit({ type: 'thinking', delta: part });
+                        }
+                        inThinkTag = false;
+                        text = text.slice(endIdx + 8);
+                        continue;
+                    }
+                    // Hold trailing partial </think> prefix across chunk boundary
+                    const partial = text.match(/<\/(?:t(?:h(?:i(?:n(?:k)?)?)?)?)?$/);
+                    if (partial) {
+                        const safe = text.slice(0, partial.index);
+                        if (safe) {
+                            fullReasoning += safe;
+                            emit({ type: 'thinking', delta: safe });
+                        }
+                        tagCarry = partial[0];
+                        break;
+                    }
+                    fullReasoning += text;
+                    emit({ type: 'thinking', delta: text });
+                    break;
+                } else {
+                    const startIdx = text.indexOf('<think>');
+                    if (startIdx !== -1) {
+                        const before = text.slice(0, startIdx);
+                        if (before) {
+                            fullContent += before;
+                            emit({ type: 'token', delta: before });
+                        }
+                        inThinkTag = true;
+                        text = text.slice(startIdx + 7);
+                        continue;
+                    }
+                    // Hold trailing partial <think> prefix across chunk boundary
+                    const partial = text.match(/<(?:t(?:h(?:i(?:n(?:k)?)?)?)?)?$/);
+                    if (partial) {
+                        const safe = text.slice(0, partial.index);
+                        if (safe) {
+                            fullContent += safe;
+                            emit({ type: 'token', delta: safe });
+                        }
+                        tagCarry = partial[0];
+                        break;
+                    }
+                    fullContent += text;
+                    emit({ type: 'token', delta: text });
+                    break;
+                }
+            }
+        };
 
         while (true) {
             const { value, done } = await reader.read();
@@ -209,8 +276,7 @@ async function callNvidiaStream({
                 }
 
                 if (typeof delta.content === 'string' && delta.content.length > 0) {
-                    fullContent += delta.content;
-                    emit({ type: 'token', delta: delta.content });
+                    emitContentChunk(delta.content);
                 }
 
                 if (Array.isArray(delta.tool_calls)) {
@@ -227,6 +293,16 @@ async function callNvidiaStream({
                         toolCallMap.set(idx, prev);
                     }
                 }
+            }
+        }
+
+        if (tagCarry) {
+            if (inThinkTag) {
+                fullReasoning += tagCarry;
+                emit({ type: 'thinking', delta: tagCarry });
+            } else {
+                fullContent += tagCarry;
+                emit({ type: 'token', delta: tagCarry });
             }
         }
 
@@ -383,7 +459,15 @@ export async function POST(request) {
     }
 
     const apiKey = process.env.NVIDIA_API_KEY;
-    const { messages: userMessages, mode, activeSection, language, detectedInputLanguage, model: requestedModel } = validated;
+    const {
+        messages: userMessages,
+        mode,
+        activeSection,
+        language,
+        detectedInputLanguage,
+        model: requestedModel,
+        enableReasoning,
+    } = validated;
     const effectiveLanguage = detectedInputLanguage !== 'en' ? detectedInputLanguage : language;
     const initialModel = requestedModel || DEFAULT_MODEL;
     const lastUserText = userMessages[userMessages.length - 1]?.content || '';
@@ -470,30 +554,70 @@ export async function POST(request) {
                         ...userMessages,
                     ];
 
-                    const activeModel = initialModel;
-                    const activeMeta = getChatModelMeta(activeModel);
+                    let activeModel = initialModel;
+                    let activeMeta = getChatModelMeta(activeModel);
                     let completed = false;
                     const isMultilingual = effectiveLanguage !== 'en';
+                    // Honor Reasoning toggle whenever the model supports reasoning (default ON unless explicitly turned OFF)
+                    const isLockedThinkingPreset = activeModel.endsWith('::reasoning') || activeModel.includes('-reasoning');
+                    const wantReasoning =
+                        isLockedThinkingPreset ||
+                        (activeMeta.supportsReasoning !== false &&
+                            (enableReasoning === null ? Boolean(activeMeta.enableThinking) : Boolean(enableReasoning)));
 
                     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
                         if (round > 0 && loggedReasoning.length > 0 && !loggedReasoning.endsWith('\n')) {
                             emit({ type: 'thinking', delta: '\n\n' });
                         }
-                        // Honor Reasoning models with visible Thought Process; keep Instant models thinking-free for speed
-                        const shouldDisableThinking = !activeMeta.enableThinking;
+                        activeMeta = getChatModelMeta(activeModel);
+                        const shouldDisableThinking = !(wantReasoning && activeMeta.supportsReasoning !== false);
                         const modelAllowsTools = activeMeta.supportsTools !== false;
-                        // Strictly run ONLY the user's selected model (never silently switch models)
-                        const result = await callNvidiaStream({
-                            apiKey,
-                            model: activeModel,
-                            messages: conversation,
-                            useTools: modelAllowsTools && round < MAX_TOOL_ROUNDS,
-                            emit,
-                            signal: request.signal,
-                            isMultilingual,
-                            disableThinking: shouldDisableThinking,
-                            connectTimeoutMs: CONNECT_TIMEOUT_MS,
-                        });
+                        const roundTimeout =
+                            round === 0 && activeMeta.tier === 'ondemand'
+                                ? ONDEMAND_CONNECT_TIMEOUT_MS
+                                : INSTANT_CONNECT_TIMEOUT_MS;
+
+                        let result;
+                        try {
+                            result = await callNvidiaStream({
+                                apiKey,
+                                model: activeModel,
+                                messages: conversation,
+                                useTools: modelAllowsTools && round < MAX_TOOL_ROUNDS,
+                                emit,
+                                signal: request.signal,
+                                isMultilingual,
+                                disableThinking: shouldDisableThinking,
+                                connectTimeoutMs: roundTimeout,
+                            });
+                        } catch (err) {
+                            // If an on-demand upstream GPU is asleep and never responds, seamlessly recover
+                            // with full reasoning + all 13 agentic tools instead of showing a dead timeout error.
+                            const canRecover =
+                                round === 0 &&
+                                !request.signal?.aborted &&
+                                activeModel !== DEFAULT_MODEL &&
+                                activeMeta.tier === 'ondemand';
+                            if (!canRecover) {
+                                throw err;
+                            }
+                            activeModel = wantReasoning
+                                ? 'nvidia/nemotron-3.5-super-vl-120b-a12b::reasoning'
+                                : DEFAULT_MODEL;
+                            finalModelUsed = activeModel;
+                            usedFallbackModel = true;
+                            result = await callNvidiaStream({
+                                apiKey,
+                                model: activeModel,
+                                messages: conversation,
+                                useTools: round < MAX_TOOL_ROUNDS,
+                                emit,
+                                signal: request.signal,
+                                isMultilingual,
+                                disableThinking: !wantReasoning,
+                                connectTimeoutMs: INSTANT_CONNECT_TIMEOUT_MS,
+                            });
+                        }
 
                         if (result?.usage) {
                             aggUsage.promptTokens += result.usage.promptTokens || 0;
@@ -612,15 +736,16 @@ export async function POST(request) {
                     controller.close();
                     return;
                 }
-                // Never silently switch to a different AI model — report clean retry guidance on the exact selected model
-                const reqMeta = getChatModelMeta(initialModel);
-                usedFallbackModel = false;
-                aiStatus = 'timeout';
-                finalModelUsed = initialModel;
-                emit({
-                    type: 'token',
-                    delta: `**${reqMeta.label}** did not respond in time (its upstream server may be warming up or temporarily unavailable). Click **Regenerate** to retry on **${reqMeta.shortLabel}**, or switch to any **Fast** (green-dot) model in the top selector for instant replies.`,
+                // Last-resort grounded portfolio fallback so the visitor always receives a useful answer + rich cards
+                usedFallbackModel = true;
+                aiStatus = 'fallback';
+                finalModelUsed = 'grounded-fallback';
+                const fbTools = await runGroundedFallback({
+                    userText: lastUserText,
+                    activeSection,
+                    emit,
                 });
+                usedTools.push(...fbTools);
             }
 
             // Persist conversation turn + IP / Network / Reverse DNS + exact AI token telemetry

@@ -263,29 +263,50 @@ function toCompletedToolLabel(name, label, doneLabel) {
 }
 
 function ThinkingAccordion({ thinking, isStreaming }) {
-    const [open, setOpen] = useState(false);
+    // Auto-expand live while reasoning is streaming so users see Thought Process in real time BEFORE the final answer
+    const [manualOpen, setManualOpen] = useState(null);
+    const bodyRef = useRef(null);
+    const open = manualOpen !== null ? manualOpen : Boolean(isStreaming);
+
+    useEffect(() => {
+        if (open && isStreaming && bodyRef.current) {
+            bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+        }
+    }, [thinking, open, isStreaming]);
+
     if (!thinking) return null;
 
+    const wordCount = thinking.trim().split(/\s+/).filter(Boolean).length;
+
     return (
-        <div className="mb-2.5 rounded-xl border border-purple-500/20 bg-purple-500/[0.04] overflow-hidden">
+        <div className="mb-2.5 rounded-xl border border-purple-500/30 bg-gradient-to-br from-purple-500/[0.08] via-[#0d1018] to-fuchsia-500/[0.05] overflow-hidden shadow-[0_6px_20px_rgba(168,85,247,0.08)]">
             <button
                 type="button"
-                onClick={() => setOpen((v) => !v)}
+                onClick={() => setManualOpen((prev) => (prev !== null ? !prev : !open))}
                 aria-expanded={open}
-                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] text-neutral-300 hover:text-white transition-colors"
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-[11px] text-purple-100 hover:text-white transition-colors"
             >
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                    <BrainCircuit size={12} className={`text-purple-400 ${isStreaming ? 'animate-pulse' : ''}`} />
-                    {isStreaming ? 'Thinking…' : 'Thought Process'}
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <BrainCircuit size={13} className={`text-purple-400 shrink-0 ${isStreaming ? 'animate-pulse' : ''}`} />
+                    <span>{isStreaming ? 'Reasoning live…' : 'Thought Process'}</span>
+                    <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-400/25 text-purple-200/90">
+                        {wordCount} words
+                    </span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-[10px] text-neutral-500">
-                    {open ? 'Hide' : 'Show'}
+                <span className="inline-flex items-center gap-1 text-[10px] text-purple-300/80">
+                    {open ? 'Hide' : 'View'}
                     {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                 </span>
             </button>
             {open && (
-                <div className="px-2.5 pb-2.5 pt-1.5 border-t border-purple-500/15 text-[11px] font-mono text-neutral-400 whitespace-pre-wrap leading-relaxed max-h-44 overflow-y-auto chatbot-scroll">
+                <div
+                    ref={bodyRef}
+                    className="px-3 pb-2.5 pt-2 border-t border-purple-500/20 text-[11px] font-mono text-purple-100/80 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto chatbot-scroll"
+                >
                     {thinking}
+                    {isStreaming && (
+                        <span className="inline-block w-1.5 h-3 ml-1 bg-purple-400 animate-pulse align-middle rounded-sm" />
+                    )}
                 </div>
             )}
         </div>
@@ -317,6 +338,8 @@ export function IshanChatbot() {
     const [mode, setMode] = useState('overview');
     const [selectedModel, setSelectedModel] = useState(DEFAULT_CHAT_MODEL);
     const selectedModelRef = useRef(DEFAULT_CHAT_MODEL);
+    const [reasoningEnabled, setReasoningEnabled] = useState(true);
+    const reasoningEnabledRef = useRef(true);
     const [threads, setThreads] = useState(() => [createEmptyThread()]);
     const [activeThreadId, setActiveThreadId] = useState('');
     const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
@@ -382,6 +405,12 @@ export function IshanChatbot() {
                 const normalized = normalizeChatModel(savedModel);
                 selectedModelRef.current = normalized;
                 setSelectedModel(normalized);
+            }
+            const savedReasoning = window.localStorage.getItem('ishan_ai_reasoning_enabled_v1');
+            if (savedReasoning === '0' || savedReasoning === '1') {
+                const flag = savedReasoning === '1';
+                reasoningEnabledRef.current = flag;
+                setReasoningEnabled(flag);
             }
 
             const rawProfile = window.localStorage.getItem(PROFILE_STORAGE_ID);
@@ -1002,6 +1031,7 @@ export function IshanChatbot() {
                         activeSection,
                         language: lang,
                         model: activeModelToSend,
+                        enableReasoning: reasoningEnabledRef.current,
                         sessionId: activeThreadId,
                         visitorId,
                         visitId: getVisitSessionId(),
@@ -2631,12 +2661,63 @@ export function IshanChatbot() {
                                             </PreviewTooltip>
                                         )}
                                     </div>
-                                    <div className="flex items-center justify-between mt-1.5 px-0.5 text-[10px] text-neutral-500">
-                                        <span className="inline-flex items-center gap-1">
-                                            <SlidersHorizontal size={9} />
-                                            Type <span className="font-mono text-neutral-400">/</span> · <span className="font-mono text-neutral-400">Ctrl+K</span>
-                                        </span>
-                                        <span>
+                                    <div className="flex items-center justify-between gap-2 mt-1.5 px-0.5 text-[10px] text-neutral-500">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            {(() => {
+                                                const curMeta = getChatModelMeta(selectedModel);
+                                                const supportsThink = curMeta.supportsReasoning !== false;
+                                                const isLocked =
+                                                    selectedModel.endsWith('::reasoning') ||
+                                                    selectedModel.includes('-reasoning');
+                                                const isOn = supportsThink && (isLocked || reasoningEnabled);
+                                                return (
+                                                    <PreviewTooltip
+                                                        variant="detail"
+                                                        title={
+                                                            !supportsThink
+                                                                ? 'Reasoning not supported on this model'
+                                                                : isLocked
+                                                                  ? 'Deep Reasoning active (model preset)'
+                                                                  : isOn
+                                                                    ? 'Reasoning ON — shows Thought Process before answer'
+                                                                    : 'Reasoning OFF — click to enable step-by-step Thought Process'
+                                                        }
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            disabled={!supportsThink || isLocked || isStreaming}
+                                                            onClick={() => {
+                                                                const next = !reasoningEnabled;
+                                                                reasoningEnabledRef.current = next;
+                                                                setReasoningEnabled(next);
+                                                                try {
+                                                                    window.localStorage.setItem(
+                                                                        'ishan_ai_reasoning_enabled_v1',
+                                                                        next ? '1' : '0'
+                                                                    );
+                                                                } catch {
+                                                                    /* ignore */
+                                                                }
+                                                            }}
+                                                            aria-pressed={isOn}
+                                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9.5px] font-semibold transition-all disabled:opacity-60 ${
+                                                                isOn
+                                                                    ? 'bg-purple-500/20 border-purple-400/50 text-purple-200 shadow-[0_0_10px_rgba(168,85,247,0.2)]'
+                                                                    : 'bg-white/[0.03] border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-700'
+                                                            }`}
+                                                        >
+                                                            <BrainCircuit size={10} aria-hidden="true" />
+                                                            <span>Reasoning {isOn ? 'ON' : 'OFF'}</span>
+                                                        </button>
+                                                    </PreviewTooltip>
+                                                );
+                                            })()}
+                                            <span className="hidden sm:inline-flex items-center gap-1 truncate">
+                                                <SlidersHorizontal size={9} />
+                                                <span className="font-mono text-neutral-400">/</span> · <span className="font-mono text-neutral-400">Ctrl+K</span>
+                                            </span>
+                                        </div>
+                                        <span className="truncate">
                                             {input.length > 300
                                                 ? `${input.length}/4000`
                                                 : rateMeta && rateMeta.remainingMinute <= 4

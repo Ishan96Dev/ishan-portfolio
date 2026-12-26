@@ -3,13 +3,13 @@
  * Excludes TTS/STT speech models and non-chat endpoints (e.g. Perplexity Decider classifier,
  * Biology, Tabular, Embeddings, Guardrails).
  *
- * Models with `enableThinking: true` stream visible step-by-step reasoning (`reasoning_content`)
- * before the final answer. `apiModel` maps dedicated Reasoning presets to the upstream model ID.
- * The backend ALWAYS executes the exact model selected — never silently switching to another model.
+ * Models with `supportsReasoning: true` stream visible step-by-step reasoning (`reasoning_content`
+ * or `<think>` tags) right before the final answer when Reasoning mode is active.
+ * `apiModel` maps dedicated Reasoning presets to the upstream model ID.
  */
 
 export const CHAT_MODELS = [
-    // ── Instant Low-Latency Models (Sub-500ms live TTFB) ─────────────────────
+    // ── Instant Low-Latency Models (Live ~310–450ms TTFB) ────────────────────
     {
         id: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
         apiModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
@@ -19,11 +19,12 @@ export const CHAT_MODELS = [
         modality: 'Multimodal',
         badge: 'Flagship',
         tier: 'instant',
-        isReasoning: false,
+        isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
-        enableThinking: false,
+        enableThinking: true,
         supportsTools: true,
-        description: 'Vision-Language 120B MoE — flagship accuracy, agentic tools & all 13 languages (~320ms)',
+        description: 'Vision-Language 120B MoE — flagship accuracy, visible Reasoning, agentic tools & 13 languages (~320ms)',
     },
     {
         id: 'nvidia/nemotron-3.5-super-vl-120b-a12b::reasoning',
@@ -35,10 +36,27 @@ export const CHAT_MODELS = [
         badge: 'Flagship Think',
         tier: 'instant',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,
-        description: '120B MoE with deep step-by-step Thought Process for architecture, JD fit & agentic workflows',
+        description: '120B MoE locked in deep Thought Process mode for architecture, JD fit & agentic workflows',
+    },
+    {
+        id: 'qwen/qwen4-35b-a3b',
+        apiModel: 'qwen/qwen4-35b-a3b',
+        label: 'Qwen 4 35B A3B',
+        shortLabel: 'Qwen 4 35B',
+        category: 'multimodal',
+        modality: 'Multimodal',
+        badge: '1M Ctx',
+        tier: 'instant',
+        isReasoning: true,
+        supportsReasoning: true,
+        isAgentic: true,
+        enableThinking: true,
+        supportsTools: true,
+        description: 'Live 1M-context vision-language reasoning MoE for multilingual chat, coding & agents (~330ms)',
     },
     {
         id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
@@ -50,10 +68,11 @@ export const CHAT_MODELS = [
         badge: 'Deep Think',
         tier: 'instant',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,
-        description: 'Multimodal 30B reasoning MoE with structured Thought Process & agentic tool calling',
+        description: 'Multimodal 30B reasoning MoE with structured Thought Process & agentic tool calling (~330ms)',
     },
     {
         id: 'nvidia/nemotron-3.5-lightning-30b-a3b::reasoning',
@@ -65,10 +84,11 @@ export const CHAT_MODELS = [
         badge: 'Fast Think',
         tier: 'instant',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,
-        description: 'Low-latency 30B chain-of-thought reasoning for crisp technical & career breakdowns (~360ms)',
+        description: 'Low-latency 30B chain-of-thought reasoning for crisp technical & career breakdowns (~330ms)',
     },
     {
         id: 'thinkingmachines/inkling-2-mini',
@@ -80,10 +100,11 @@ export const CHAT_MODELS = [
         badge: 'MoE',
         tier: 'instant',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,
-        description: 'General-purpose multimodal MoE with visible step-by-step reasoning & tool actions (~385ms)',
+        description: 'General-purpose multimodal MoE with visible step-by-step reasoning & tool actions (~330ms)',
     },
     {
         id: 'nvidia/nemotron-3.5-lightning-30b-a3b',
@@ -95,6 +116,7 @@ export const CHAT_MODELS = [
         badge: 'Fastest',
         tier: 'instant',
         isReasoning: false,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: false,
         supportsTools: true,
@@ -110,28 +132,14 @@ export const CHAT_MODELS = [
         badge: 'Code',
         tier: 'instant',
         isReasoning: false,
+        supportsReasoning: false,
         isAgentic: true,
         enableThinking: false,
         supportsTools: true,
-        description: 'Fast software engineering, code generation, system design & agentic action model (~385ms)',
+        description: 'Fast software engineering, code generation, system design & agentic action model (~330ms)',
     },
 
-    // ── On-Demand High-Capacity Models (GLM, Kimi, Step 5, MiniMax, Qwen, Inkling Small, Bolt) ──
-    {
-        id: 'qwen/qwen4-35b-a3b',
-        apiModel: 'qwen/qwen4-35b-a3b',
-        label: 'Qwen 4 35B A3B',
-        shortLabel: 'Qwen 4 35B',
-        category: 'multimodal',
-        modality: 'Multimodal',
-        badge: '1M Ctx',
-        tier: 'ondemand',
-        isReasoning: true,
-        isAgentic: true,
-        enableThinking: true,
-        supportsTools: true,
-        description: 'Vision-language reasoning MoE with 1M context for multilingual chat, coding & agents',
-    },
+    // ── On-Demand High-Capacity Models (GLM, Kimi, Step 5, MiniMax, Inkling Small, Bolt) ──
     {
         id: 'z-ai/glm-5.3-flash',
         apiModel: 'z-ai/glm-5.3-flash',
@@ -142,6 +150,7 @@ export const CHAT_MODELS = [
         badge: '320B MoE',
         tier: 'ondemand',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,
@@ -157,6 +166,7 @@ export const CHAT_MODELS = [
         badge: '1M Ctx',
         tier: 'ondemand',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,
@@ -172,6 +182,7 @@ export const CHAT_MODELS = [
         badge: '600B MoE',
         tier: 'ondemand',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,
@@ -187,6 +198,7 @@ export const CHAT_MODELS = [
         badge: '1M Ctx',
         tier: 'ondemand',
         isReasoning: false,
+        supportsReasoning: false,
         isAgentic: true,
         enableThinking: false,
         supportsTools: true,
@@ -202,6 +214,7 @@ export const CHAT_MODELS = [
         badge: 'MoE',
         tier: 'ondemand',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,
@@ -217,6 +230,7 @@ export const CHAT_MODELS = [
         badge: 'Edge Agent',
         tier: 'ondemand',
         isReasoning: true,
+        supportsReasoning: true,
         isAgentic: true,
         enableThinking: true,
         supportsTools: true,

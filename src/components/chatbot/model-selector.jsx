@@ -32,10 +32,26 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
     const [open, setOpen] = useState(false);
     const [filter, setFilter] = useState('all');
     const [search, setSearch] = useState('');
+    const [liveStatus, setLiveStatus] = useState({});
     const rootRef = useRef(null);
     const listboxId = useId();
     const shouldReduceMotion = useReducedMotion();
     const active = getChatModelMeta(value);
+
+    // Fetch real-time cached availability when the dropdown opens
+    useEffect(() => {
+        if (!open) return;
+        let cancelled = false;
+        fetch('/api/chat/models')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (!cancelled && d?.statusById) setLiveStatus(d.statusById);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [open]);
 
     useEffect(() => {
         if (!open) return;
@@ -213,7 +229,8 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                             ) : (
                                 filteredModels.map((m) => {
                                     const selected = m.id === active.id;
-                                    const isInstant = m.tier === 'instant';
+                                    const liveState = liveStatus[m.id];
+                                    const isOnline = liveState ? liveState === 'online' : m.tier === 'instant';
                                     return (
                                         <button
                                             key={m.id}
@@ -235,9 +252,9 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                             <div className="min-w-0 space-y-0.5 flex-1">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                     <span
-                                                        title={isInstant ? 'Low-latency instant model' : 'On-demand high-capacity model'}
+                                                        title={isOnline ? 'Live low-latency model (online now)' : 'On-demand model (auto-assisted if upstream is warming)'}
                                                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                            isInstant ? 'bg-emerald-400' : 'bg-amber-400/85'
+                                                            isOnline ? 'bg-emerald-400' : 'bg-amber-400/85'
                                                         }`}
                                                         aria-hidden="true"
                                                     />
@@ -292,12 +309,12 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                         <div className="pt-1.5 border-t border-neutral-800/90 px-1 flex items-center justify-between gap-2 text-[9.5px] text-neutral-400">
                             <span className="inline-flex items-center gap-1">
                                 <Wand2 size={10} className="text-teal-400 shrink-0" aria-hidden="true" />
-                                <span>Strictly Selected · No Auto-Switch</span>
+                                <span>Reasoning &amp; Agentic Ready</span>
                             </span>
                             <span className="inline-flex items-center gap-1.5 shrink-0">
                                 <span className="inline-flex items-center gap-1 text-emerald-300/90">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                    Fast
+                                    Live
                                 </span>
                                 <span className="inline-flex items-center gap-1 text-amber-300/90">
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400/85" />
