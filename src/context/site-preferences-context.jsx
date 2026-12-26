@@ -438,6 +438,36 @@ export function SitePreferencesProvider({ children }) {
         setA11y(DEFAULT_A11Y);
     }, []);
 
+    // Listen for live agentic language & accessibility actions from Ishan AI
+    useEffect(() => {
+        const onAgentAction = (event) => {
+            const detail = event?.detail;
+            if (!detail) return;
+            if (detail.action === 'switch_language' && detail.languageCode) {
+                setLang(detail.languageCode);
+            } else if (detail.action === 'set_accessibility' && detail.accessibilitySetting) {
+                const s = detail.accessibilitySetting;
+                if (s === 'high_contrast') setContrast('high');
+                else if (s === 'normal_contrast') setContrast('normal');
+                else if (s === 'grayscale') setContrast('grayscale');
+                else if (s === 'increase_font') increaseFont();
+                else if (s === 'decrease_font') decreaseFont();
+                else if (s === 'reset_font') resetFont();
+                else if (s === 'readable_spacing') toggleA11yFlag('readableSpacing');
+                else if (s === 'highlight_links') toggleA11yFlag('underlineLinks');
+                else if (s === 'reduce_motion') toggleA11yFlag('reduceMotion');
+                else if (s === 'reset_all') resetAllA11y();
+                showAppToast({
+                    title: 'Accessibility Updated',
+                    description: 'Applied live by Ishan AI',
+                    tone: 'teal',
+                });
+            }
+        };
+        window.addEventListener('ishan-agent-action', onAgentAction);
+        return () => window.removeEventListener('ishan-agent-action', onAgentAction);
+    }, [setLang, setContrast, increaseFont, decreaseFont, resetFont, toggleA11yFlag, resetAllA11y]);
+
     const langMeta = useMemo(() => getLanguageMeta(lang), [lang]);
     const t = useCallback((key) => getTranslation(lang, key), [lang]);
 

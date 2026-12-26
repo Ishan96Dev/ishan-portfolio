@@ -56,6 +56,7 @@ import { ChatModelSelector } from './model-selector';
 import { ChatbotMessageSkeleton, ChatbotPromptsSkeleton } from '@/components/ui/skeleton';
 import { DEFAULT_CHAT_MODEL, getChatModelMeta, normalizeChatModel } from '@/lib/chat-models';
 import { useSitePreferences } from '@/context/site-preferences-context';
+import { showAppToast } from '@/components/ui/toast-provider';
 
 const THREADS_STORAGE_ID = 'ishan_ai_messenger_threads_v1';
 const VISITOR_STORAGE_ID = 'ishan_ai_visitor_id_v1';
@@ -144,6 +145,14 @@ const SECTION_PROMPTS = {
             'How can I contact or hire Ishan?',
         ],
     },
+    faq: {
+        greeting: 'Browsing FAQs? Ask me anything deeper or tell me to filter Skills, Projects, or Language!',
+        prompts: [
+            'Search FAQs about MDash & VAPT security',
+            'Filter Skills to AI/ML & RAG on this page',
+            'Draft a direct hiring enquiry to Ishan',
+        ],
+    },
     contact: {
         greeting: 'Ready to connect? Use my Contact tab or grab Ishan’s Resume PDF in one click!',
         prompts: [
@@ -162,7 +171,8 @@ const SLASH_COMMANDS = [
     { cmd: '/skills', desc: 'Inspect Ishan’s technical skills matrix', prompt: 'Show Ishan’s complete technical skills matrix.' },
     { cmd: '/github', desc: 'Fetch live GitHub repos & stats', prompt: 'Fetch Ishan’s live GitHub activity and latest repositories.' },
     { cmd: '/tour', desc: 'Start an interactive Guided Portfolio Tour', prompt: 'Start a guided portfolio tour starting with Ishan’s experience section.' },
-    { cmd: '/resume', desc: 'Download Resume PDF & contact links', prompt: 'Share Ishan’s Resume PDF and contact links.' },
+    { cmd: '/faq', desc: 'Search & expand Dynamic Portfolio FAQs', prompt: 'Search Ishan’s Dynamic FAQ for MSE, AI/ML, and hiring availability and expand it on the page.' },
+    { cmd: '/resume', desc: 'Download Resume PDF & contact links', prompt: 'Trigger Ishan’s Resume PDF download and share his contact links.' },
     { cmd: '/contact', desc: 'Switch to the direct Contact tab', localAction: 'contact' },
     { cmd: '/clear', desc: 'Start a fresh chat conversation', localAction: 'new_thread' },
 ];
@@ -227,6 +237,11 @@ const TOOL_DONE_LABEL_FALLBACKS = {
     get_live_github_activity: 'Fetched live GitHub activity',
     navigate_to_section: 'Navigated portfolio section',
     get_resume_and_contact: 'Prepared resume & contact card',
+    ask_clarifying_question: 'Asked clarifying question',
+    control_portfolio_ui: 'Executed live portfolio UI action',
+    execute_recruiter_action: 'Completed recruiter action',
+    draft_direct_enquiry: 'Prepared direct enquiry card',
+    search_faq: 'Searched dynamic portfolio FAQ',
 };
 
 function toCompletedToolLabel(name, label, doneLabel) {
@@ -739,8 +754,65 @@ export function IshanChatbot() {
         const el = document.getElementById(sectionId);
         if (el) {
             el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el.classList.add('ring-2', 'ring-teal-400/60', 'ring-inset');
+            setTimeout(() => {
+                el.classList.remove('ring-2', 'ring-teal-400/60', 'ring-inset');
+            }, 1800);
         }
     }, []);
+
+    const executeAgentBrowserAction = useCallback(
+        (action) => {
+            if (!action || typeof window === 'undefined') return;
+            if (action.type === 'navigate' && action.section) {
+                handleNavigateSection(action.section);
+                return;
+            }
+            if (action.type === 'agent_ui') {
+                if (action.action === 'scroll_highlight' && action.section) {
+                    handleNavigateSection(action.section);
+                    return;
+                }
+                window.dispatchEvent(new CustomEvent('ishan-agent-action', { detail: action }));
+                return;
+            }
+            if (action.type === 'agent_recruiter') {
+                if (action.action === 'download_resume') {
+                    const a = document.createElement('a');
+                    a.href = action.url || '/Ishan_Chakraborty_Resume.pdf';
+                    a.download = 'Ishan_Chakraborty_Resume.pdf';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    showAppToast({
+                        title: 'Downloading Resume PDF',
+                        description: 'Ishan_Chakraborty_Resume.pdf',
+                        tone: 'emerald',
+                    });
+                } else if (action.action === 'copy_contact' && action.value) {
+                    navigator.clipboard?.writeText(action.value).catch(() => {});
+                    showAppToast({
+                        title: `Copied ${action.label || 'Contact'}`,
+                        description: action.value,
+                        tone: 'teal',
+                    });
+                } else if (action.action === 'open_contact_form') {
+                    setContactForm((prev) => ({
+                        ...prev,
+                        inquiryType: action.inquiryType || prev.inquiryType,
+                        message: action.prefillMessage || prev.message,
+                    }));
+                    setActiveTab('contact');
+                    showAppToast({
+                        title: 'Contact Form Pre-filled',
+                        description: 'Review and click Send Message anytime.',
+                        tone: 'teal',
+                    });
+                }
+            }
+        },
+        [handleNavigateSection]
+    );
 
     // Record 👍/👎 feedback to backend /api/chat/feedback
     const submitFeedback = async (msg, msgIdx, rating, customComment = '') => {
@@ -1051,9 +1123,7 @@ export function IshanChatbot() {
                                 }),
                             }));
                         } else if (ev.type === 'action') {
-                            if (ev.action?.type === 'navigate' && ev.action.section) {
-                                handleNavigateSection(ev.action.section);
-                            }
+                            executeAgentBrowserAction(ev.action);
                         } else if (ev.type === 'token') {
                             setStatusNote('');
                             queueStreamDelta('token', ev.delta || '');
@@ -1105,9 +1175,23 @@ export function IshanChatbot() {
             visitorId,
             visitorProfile,
             updateActiveThread,
-            handleNavigateSection,
+            executeAgentBrowserAction,
         ]
     );
+
+    // Allow portfolio components (e.g., Dynamic FAQ "Ask Ishan AI" buttons) to trigger chat seamlessly
+    useEffect(() => {
+        const onAskAi = (event) => {
+            const prompt = String(event?.detail?.prompt || '').trim();
+            if (!prompt) return;
+            setIsOpen(true);
+            setShowGreeting(false);
+            setActiveTab('chat');
+            sendMessage(prompt);
+        };
+        window.addEventListener('ishan-ask-ai', onAskAi);
+        return () => window.removeEventListener('ishan-ask-ai', onAskAi);
+    }, [sendMessage]);
 
     const handleStop = () => {
         abortRef.current?.abort();
@@ -2193,6 +2277,8 @@ export function IshanChatbot() {
                                                                             <ChatWidgetRenderer
                                                                                 key={`${msg.id}-w-${wi}`}
                                                                                 widget={w}
+                                                                                visitorProfile={visitorProfile}
+                                                                                onNavigateSection={handleNavigateSection}
                                                                                 onSendPrompt={(p) => sendMessage(p)}
                                                                                 onSwitchToContact={() => setActiveTab('contact')}
                                                                             />

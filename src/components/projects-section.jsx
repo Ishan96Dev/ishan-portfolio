@@ -1,14 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Github, ExternalLink, Download, Layers, Sparkles, Globe, Monitor } from 'lucide-react';
+import { Github, ExternalLink, Download, Layers, Sparkles, Globe, Monitor, X } from 'lucide-react';
 import { resumeData } from '@/data/resume';
 import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 import { CustomSelect } from '@/components/ui/custom-select';
 import { CustomPagination } from '@/components/ui/custom-pagination';
 import { useSitePreferences } from '@/context/site-preferences-context';
+import { showAppToast } from '@/components/ui/toast-provider';
 
 // Fallback live demo URLs when project.appLink is not set directly
 const LIVE_DEMOS = {
@@ -151,26 +152,55 @@ export function ProjectsSection() {
     const { t } = useSitePreferences();
 
     const [category, setCategory] = useState('all'); // 'all' | 'live' | 'ai' | 'fullstack'
+    const [agentQuery, setAgentQuery] = useState('');
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(6);
 
+    // Listen for live agentic project filter actions from Ishan AI
+    useEffect(() => {
+        const onAgentAction = (event) => {
+            const detail = event?.detail;
+            if (!detail || detail.action !== 'filter_projects') return;
+            const nextCat = ['all', 'live', 'ai', 'fullstack'].includes(detail.projectFilter)
+                ? detail.projectFilter
+                : 'all';
+            const nextQ = String(detail.projectQuery || '').trim();
+            setCategory(nextCat);
+            setAgentQuery(nextQ);
+            setPage(1);
+            document.getElementById('projects')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            showAppToast({
+                title: nextQ ? `Projects → "${nextQ}"` : `Projects → ${nextCat.toUpperCase()}`,
+                description: 'Filtered live by Ishan AI',
+                tone: 'teal',
+            });
+        };
+        window.addEventListener('ishan-agent-action', onAgentAction);
+        return () => window.removeEventListener('ishan-agent-action', onAgentAction);
+    }, []);
+
     const filteredProjects = useMemo(() => {
-        const list = resumeData.projects || [];
+        let list = resumeData.projects || [];
         if (category === 'live') {
-            return list.filter((p) => Boolean(p.appLink || LIVE_DEMOS[p.title]));
-        }
-        if (category === 'ai') {
-            return list.filter((p) =>
+            list = list.filter((p) => Boolean(p.appLink || LIVE_DEMOS[p.title]));
+        } else if (category === 'ai') {
+            list = list.filter((p) =>
                 p.tech.some((tk) => /ai|rag|openai|gpt|nlp|ml|mcp|agent|crew|milvus|scikit/i.test(tk))
             );
-        }
-        if (category === 'fullstack') {
-            return list.filter((p) =>
+        } else if (category === 'fullstack') {
+            list = list.filter((p) =>
                 p.tech.some((tk) => /next|react|express|flask|fastapi|node|pywebview|windows|typescript/i.test(tk))
             );
         }
+        if (agentQuery) {
+            const q = agentQuery.toLowerCase();
+            const qFiltered = list.filter((p) =>
+                `${p.title} ${p.description} ${p.tech.join(' ')}`.toLowerCase().includes(q)
+            );
+            if (qFiltered.length > 0) list = qFiltered;
+        }
         return list;
-    }, [category]);
+    }, [category, agentQuery]);
 
     const effectiveSize = pageSize === 'all' ? Math.max(1, filteredProjects.length) : pageSize;
     const totalPages = Math.max(1, Math.ceil(filteredProjects.length / effectiveSize));
@@ -229,6 +259,7 @@ export function ProjectsSection() {
                                     aria-pressed={active}
                                     onClick={() => {
                                         setCategory(opt.value);
+                                        setAgentQuery('');
                                         setPage(1);
                                     }}
                                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
@@ -242,6 +273,19 @@ export function ProjectsSection() {
                                 </button>
                             );
                         })}
+                        {agentQuery && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-purple-500/15 border border-purple-400/40 text-purple-200">
+                                <span>AI Filter: {agentQuery}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setAgentQuery('')}
+                                    aria-label="Clear AI project filter"
+                                    className="hover:text-white"
+                                >
+                                    <X size={12} />
+                                </button>
+                            </span>
+                        )}
                     </div>
 
                     <div className="w-full sm:w-52 shrink-0 sm:hidden">

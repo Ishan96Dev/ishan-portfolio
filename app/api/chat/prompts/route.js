@@ -25,6 +25,7 @@ const CURATED_FALLBACKS = {
     github: ['Fetch live GitHub activity', 'Tell me about creator-nexus-studio', 'Show open-source AI repositories'],
     architecture: ['Explain Ishan’s RAG vector pipeline', 'How does RelayNest orchestrate AI?', 'Walk through MSE full-stack setup'],
     exploring: ['What MCP & Agentic AI work shipped?', 'Show Ishan’s latest live AI apps', 'How can I contact or hire Ishan?'],
+    faq: ['Search FAQs about MDash & VAPT', 'Filter Skills to AI/ML on page', 'Draft a direct hiring enquiry'],
     contact: ['Get Resume PDF & contact details', 'What roles is Ishan open to?', 'Summarize Ishan’s core strengths'],
 };
 
@@ -154,7 +155,7 @@ Output ONLY JSON {"prompts":[...]}.`;
             payload.chat_template_kwargs = { enable_thinking: false };
         }
 
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < 3; attempt++) {
             const res = await fetch(NVIDIA_URL, {
                 method: 'POST',
                 headers: {
@@ -171,8 +172,8 @@ Output ONLY JSON {"prompts":[...]}.`;
                 if (prompts) return { json, content, prompts };
                 return null;
             }
-            if (attempt === 0 && (res.status === 502 || res.status === 503 || res.status === 504)) {
-                await new Promise((r) => setTimeout(r, 350));
+            if (attempt < 2 && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429)) {
+                await new Promise((r) => setTimeout(r, attempt === 0 ? 350 : 800));
                 continue;
             }
             return null;
@@ -181,31 +182,18 @@ Output ONLY JSON {"prompts":[...]}.`;
     };
 
     try {
-        const reqMeta = getChatModelMeta(requestedModel);
-        let actualModel = requestedModel;
-        let isFallback = false;
+        // Strictly execute ONLY the user's selected model — never silently switch to another model.
         let outcome = null;
-
         try {
-            outcome = await invokePromptModel(requestedModel, reqMeta.tier === 'preview' ? 6500 : 9000);
+            outcome = await invokePromptModel(requestedModel, 10000);
         } catch {
             outcome = null;
-        }
-
-        if (!outcome && requestedModel !== FALLBACK_PROMPT_MODEL) {
-            actualModel = FALLBACK_PROMPT_MODEL;
-            isFallback = true;
-            try {
-                outcome = await invokePromptModel(FALLBACK_PROMPT_MODEL, 8000);
-            } catch {
-                outcome = null;
-            }
         }
 
         if (outcome?.prompts) {
             const { json, content, prompts } = outcome;
             if (!lastTopic) {
-                promptCache.set(cacheKey, { ts: Date.now(), prompts, model: actualModel });
+                promptCache.set(cacheKey, { ts: Date.now(), prompts, model: requestedModel });
             }
             try {
                 const meta = extractVisitorMeta(request, ip);
@@ -214,9 +202,9 @@ Output ONLY JSON {"prompts":[...]}.`;
                 const estComp = Math.ceil(content.length / 4);
                 await recordAiUsageEvent({
                     endpoint: 'prompts',
-                    model: actualModel,
+                    model: requestedModel,
                     requestedModel,
-                    isFallback,
+                    isFallback: false,
                     status: 'ok',
                     visitorName,
                     visitorEmail,
@@ -238,9 +226,9 @@ Output ONLY JSON {"prompts":[...]}.`;
             return NextResponse.json({
                 prompts,
                 source: 'ai_live',
-                model: actualModel,
+                model: requestedModel,
                 requestedModel,
-                isFallback,
+                isFallback: false,
                 section,
                 language,
             });

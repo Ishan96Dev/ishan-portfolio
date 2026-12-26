@@ -8,12 +8,10 @@ import {
     ChevronDown,
     Cpu,
     Layers,
-    Mic,
     Search,
     Sparkles,
     Type,
-    Volume2,
-    Zap,
+    Wand2,
 } from 'lucide-react';
 import { CHAT_MODELS, getChatModelMeta } from '@/lib/chat-models';
 
@@ -22,13 +20,11 @@ const FILTER_TABS = [
     { id: 'reasoning', label: 'Reasoning', icon: BrainCircuit },
     { id: 'multimodal', label: 'Multimodal', icon: Layers },
     { id: 'text', label: 'Text', icon: Type },
-    { id: 'instant', label: 'Fast', icon: Zap },
 ];
 
 /**
  * Modern categorized & searchable AI Model Selector for Ishan AI Chatbot.
- * Supports filtering by All, Reasoning, Multimodal, Text, and Fast models,
- * plus built-in 13-language STT Mic & TTS Read-Aloud voice capabilities.
+ * Strictly lists live, verified Reasoning, Multimodal, and Text/Code agentic models.
  */
 export function ChatModelSelector({ value, onChange, disabled = false }) {
     const [open, setOpen] = useState(false);
@@ -63,10 +59,12 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
             if (filter === 'reasoning' && !m.isReasoning) return false;
             if (filter === 'multimodal' && m.category !== 'multimodal') return false;
             if (filter === 'text' && m.category !== 'text') return false;
-            if (filter === 'instant' && m.tier !== 'instant') return false;
             if (!q) return true;
-            const reasoningKeyword = m.isReasoning ? 'reasoning thinking thought' : '';
-            return `${m.label} ${m.modality} ${m.badge} ${m.description} ${reasoningKeyword}`
+            const keywords = [
+                m.isReasoning ? 'reasoning thinking thought' : '',
+                m.isAgentic ? 'agentic tools actions' : '',
+            ].join(' ');
+            return `${m.label} ${m.modality} ${m.badge} ${m.description} ${keywords}`
                 .toLowerCase()
                 .includes(q);
         });
@@ -78,7 +76,6 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
             reasoning: CHAT_MODELS.filter((m) => m.isReasoning).length,
             multimodal: CHAT_MODELS.filter((m) => m.category === 'multimodal').length,
             text: CHAT_MODELS.filter((m) => m.category === 'text').length,
-            instant: CHAT_MODELS.filter((m) => m.tier === 'instant').length,
         }),
         []
     );
@@ -140,7 +137,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                 AI Models ({CHAT_MODELS.length})
                             </span>
                             <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-200 border border-purple-500/30">
-                                Reasoning · Multimodal · Text
+                                Reasoning · Agentic
                             </span>
                         </div>
 
@@ -155,7 +152,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                 type="search"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search models (Reasoning, Kimi, Omni…)"
+                                placeholder="Search models (Reasoning, Inkling, Laguna…)"
                                 aria-label="Search AI models"
                                 className="w-full pl-7 pr-2.5 py-1.5 rounded-xl bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                             />
@@ -211,7 +208,6 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                             ) : (
                                 filteredModels.map((m) => {
                                     const selected = m.id === active.id;
-                                    const isInstant = m.tier === 'instant';
                                     return (
                                         <button
                                             key={m.id}
@@ -233,10 +229,8 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                             <div className="min-w-0 space-y-0.5 flex-1">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                     <span
-                                                        title={isInstant ? 'Fast low-latency response' : 'Extended capacity model'}
-                                                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                            isInstant ? 'bg-emerald-400' : 'bg-amber-400/80'
-                                                        }`}
+                                                        title="Verified live low-latency model"
+                                                        className="w-1.5 h-1.5 rounded-full shrink-0 bg-emerald-400"
                                                         aria-hidden="true"
                                                     />
                                                     <span className="text-[11.5px] font-semibold leading-tight truncate">
@@ -248,6 +242,12 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                                         <span className="inline-flex items-center gap-0.5 text-[8.5px] px-1.5 py-0.5 rounded font-semibold uppercase bg-gradient-to-r from-purple-500/25 to-fuchsia-500/20 text-purple-200 border border-purple-400/35">
                                                             <BrainCircuit size={8.5} aria-hidden="true" />
                                                             Reasoning
+                                                        </span>
+                                                    )}
+                                                    {m.isAgentic && (
+                                                        <span className="inline-flex items-center gap-0.5 text-[8.5px] px-1.5 py-0.5 rounded font-semibold uppercase bg-emerald-500/15 text-emerald-200 border border-emerald-500/30">
+                                                            <Wand2 size={8} aria-hidden="true" />
+                                                            Agentic
                                                         </span>
                                                     )}
                                                     <span
@@ -280,24 +280,15 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                             )}
                         </div>
 
-                        {/* Voice STT & TTS Capability Footer */}
+                        {/* Agentic & Live Status Footer */}
                         <div className="pt-1.5 border-t border-neutral-800/90 px-1 flex items-center justify-between gap-2 text-[9.5px] text-neutral-400">
                             <span className="inline-flex items-center gap-1">
-                                <Mic size={10} className="text-teal-400 shrink-0" aria-hidden="true" />
-                                <span>STT Mic</span>
-                                <span className="text-neutral-600">·</span>
-                                <Volume2 size={10} className="text-cyan-400 shrink-0" aria-hidden="true" />
-                                <span>TTS Voice (13 Langs)</span>
+                                <Wand2 size={10} className="text-teal-400 shrink-0" aria-hidden="true" />
+                                <span>Agentic UI &amp; Tool Actions</span>
                             </span>
-                            <span className="inline-flex items-center gap-1.5 shrink-0">
-                                <span className="inline-flex items-center gap-1 text-emerald-300/90">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                    Fast
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-amber-300/90">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400/80" />
-                                    Extended
-                                </span>
+                            <span className="inline-flex items-center gap-1 text-emerald-300/90 shrink-0">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                All Live · Strictly Selected
                             </span>
                         </div>
                     </motion.div>
