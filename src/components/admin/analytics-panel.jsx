@@ -808,7 +808,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
         const q = query.trim().toLowerCase();
         if (!q) return list;
         return list.filter((a) =>
-            `${a.visitorName || ''} ${a.visitorEmail || ''} ${a.visitorCompany || ''} ${a.model || ''} ${a.endpoint || ''} ${a.mode || ''} ${a.activeSection || ''} ${a.location || ''} ${a.ip || ''} ${(a.toolsUsed || []).join(' ')}`
+            `${a.visitorName || ''} ${a.visitorEmail || ''} ${a.visitorCompany || ''} ${a.model || ''} ${a.requestedModel || ''} ${a.endpoint || ''} ${a.mode || ''} ${a.activeSection || ''} ${a.location || ''} ${a.ip || ''} ${(a.toolsUsed || []).join(' ')}`
                 .toLowerCase()
                 .includes(q)
         );
@@ -1574,15 +1574,23 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                                     >
                                                         {a.endpoint}
                                                     </span>
-                                                    <span className="font-mono text-[11px] text-neutral-300 truncate max-w-[210px]">
+                                                    <span className="font-mono text-[11px] text-neutral-300 truncate max-w-[210px]" title={a.model}>
                                                         {a.model}
                                                     </span>
                                                     {a.isFallback && (
-                                                        <span className="text-[9.5px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-300">
+                                                        <span
+                                                            className="text-[9.5px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-300"
+                                                            title={a.requestedModel ? `Requested: ${a.requestedModel}` : 'Failover'}
+                                                        >
                                                             failover
                                                         </span>
                                                     )}
                                                 </div>
+                                                {a.isFallback && a.requestedModel && a.requestedModel !== a.model && (
+                                                    <p className="text-[10px] text-amber-300/80 font-mono mt-0.5 truncate max-w-[260px]" title={`Requested: ${a.requestedModel}`}>
+                                                        requested: {a.requestedModel}
+                                                    </p>
+                                                )}
                                                 {a.toolsUsed?.length > 0 && (
                                                     <p className="text-[10px] text-neutral-500 font-mono mt-0.5 truncate max-w-[240px]">
                                                         tools: {a.toolsUsed.join(', ')}

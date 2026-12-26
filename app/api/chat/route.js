@@ -28,7 +28,7 @@ const FALLBACK_MODEL = FAST_CHAT_MODEL;
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 3;
 const PRIMARY_CONNECT_TIMEOUT_MS = 12000;
-const PREVIEW_CONNECT_TIMEOUT_MS = 7500;
+const PREVIEW_CONNECT_TIMEOUT_MS = 9500;
 const STREAM_TOTAL_TIMEOUT_MS = 38000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -88,32 +88,48 @@ async function callNvidiaStream({
             payload.tool_choice = 'auto';
         }
 
-        let res = await fetch(NVIDIA_URL, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-                Accept: 'text/event-stream',
-            },
-            body: JSON.stringify(payload),
-            signal: controller.signal,
-        });
+        const postStream = () =>
+            fetch(NVIDIA_URL, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    'Content-Type': 'application/json',
+                    Accept: 'text/event-stream',
+                },
+                body: JSON.stringify(payload),
+                signal: controller.signal,
+            });
 
-        // Graceful compatibility retry if a specific NIM model rejects stream_options
+        let res = await postStream();
+
+        // Retry once on transient upstream 502/503/504/429 blips (e.g. safety screening warmup)
+        // so the user's selected model still executes instead of immediately failing over
+        if (!res.ok && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429)) {
+            await res.text().catch(() => '');
+            await new Promise((r) => setTimeout(r, 450));
+            res = await postStream();
+        }
+
+        // Graceful compatibility retry if a specific model rejects optional parameters (stream_options / penalties / tools)
         if (res.status === 400) {
             const firstErr = await res.text().catch(() => '');
-            if (/stream_options/i.test(firstErr)) {
+            let stripped = false;
+            if (/stream_options/i.test(firstErr) && payload.stream_options) {
                 delete payload.stream_options;
-                res = await fetch(NVIDIA_URL, {
-                    method: 'POST',
-                    headers: {
-                        Authorization: `Bearer ${apiKey}`,
-                        'Content-Type': 'application/json',
-                        Accept: 'text/event-stream',
-                    },
-                    body: JSON.stringify(payload),
-                    signal: controller.signal,
-                });
+                stripped = true;
+            }
+            if (/frequency_penalty|presence_penalty/i.test(firstErr)) {
+                delete payload.frequency_penalty;
+                delete payload.presence_penalty;
+                stripped = true;
+            }
+            if (/tool|function/i.test(firstErr) && payload.tools) {
+                delete payload.tools;
+                delete payload.tool_choice;
+                stripped = true;
+            }
+            if (stripped) {
+                res = await postStream();
             } else {
                 clearTimeout(connectTimer);
                 connectTimer = null;
@@ -428,6 +444,8 @@ export async function POST(request) {
                 remainingMinute: limit.remainingMinute,
                 remainingDay: limit.remainingDay,
                 model: initialModel,
+                requestedModel: initialModel,
+                isFallback: false,
             });
 
             const usedTools = [];
@@ -498,6 +516,8 @@ export async function POST(request) {
                                     remainingMinute: limit.remainingMinute,
                                     remainingDay: limit.remainingDay,
                                     model: activeModel,
+                                    requestedModel: initialModel,
+                                    isFallback: true,
                                 });
                                 emit({
                                     type: 'status',
@@ -678,6 +698,7 @@ export async function POST(request) {
                     mode,
                     activeSection,
                     model: finalModelUsed,
+                    requestedModel: initialModel,
                     isFallback: usedFallbackModel,
                     aiStatus,
                     usage: finalUsage,

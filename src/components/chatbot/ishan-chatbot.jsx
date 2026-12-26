@@ -301,6 +301,7 @@ export function IshanChatbot() {
     // Chat state
     const [mode, setMode] = useState('overview');
     const [selectedModel, setSelectedModel] = useState(DEFAULT_CHAT_MODEL);
+    const selectedModelRef = useRef(DEFAULT_CHAT_MODEL);
     const [threads, setThreads] = useState(() => [createEmptyThread()]);
     const [activeThreadId, setActiveThreadId] = useState('');
     const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
@@ -363,7 +364,9 @@ export function IshanChatbot() {
 
             const savedModel = window.localStorage.getItem('ishan_ai_selected_model_v1');
             if (savedModel) {
-                setSelectedModel(normalizeChatModel(savedModel));
+                const normalized = normalizeChatModel(savedModel);
+                selectedModelRef.current = normalized;
+                setSelectedModel(normalized);
             }
 
             const rawProfile = window.localStorage.getItem(PROFILE_STORAGE_ID);
@@ -492,9 +495,10 @@ export function IshanChatbot() {
         };
     }, []);
 
-    // 4b. Auto-generate contextual AI quick prompts per section, mode & language (cached, zero flicker)
+    // 4b. Auto-generate contextual AI quick prompts per section, mode, language & selected model (cached, zero flicker)
     const fetchAiQuickPrompts = useCallback(
         async (sectionId, activeMode, activeLang = lang, forceRefresh = false) => {
+            const activeModel = selectedModelRef.current || selectedModel;
             const key = `${sectionId}:${activeMode}:${activeLang}`;
             if (!forceRefresh && aiPromptsByKey[key]) return;
 
@@ -511,6 +515,8 @@ export function IshanChatbot() {
                         section: sectionId,
                         mode: activeMode,
                         language: activeLang,
+                        model: activeModel,
+                        visitorProfile,
                         forceRefresh,
                     }),
                     signal: ctrl.signal,
@@ -532,7 +538,7 @@ export function IshanChatbot() {
                 }
             }
         },
-        [aiPromptsByKey, lang]
+        [aiPromptsByKey, lang, selectedModel, visitorProfile]
     );
 
     useEffect(() => {
@@ -827,6 +833,7 @@ export function IshanChatbot() {
                 );
             }
 
+            const activeModelToSend = selectedModelRef.current || selectedModel;
             const userMsg = {
                 id: `u_${Date.now()}`,
                 role: 'user',
@@ -839,7 +846,9 @@ export function IshanChatbot() {
                 role: 'assistant',
                 content: '',
                 thinking: '',
-                model: selectedModel,
+                model: activeModelToSend,
+                requestedModel: activeModelToSend,
+                isFallback: false,
                 tools: [],
                 widgets: [],
                 ts: Date.now(),
@@ -920,7 +929,7 @@ export function IshanChatbot() {
                         mode,
                         activeSection,
                         language: lang,
-                        model: selectedModel,
+                        model: activeModelToSend,
                         sessionId: activeThreadId,
                         visitorId,
                         visitId: getVisitSessionId(),
@@ -989,7 +998,14 @@ export function IshanChatbot() {
                                 updateActiveThread((t) => ({
                                     ...t,
                                     messages: t.messages.map((m) =>
-                                        m.id === assistantId ? { ...m, model: ev.model } : m
+                                        m.id === assistantId
+                                            ? {
+                                                  ...m,
+                                                  model: ev.model,
+                                                  requestedModel: ev.requestedModel || m.requestedModel || ev.model,
+                                                  isFallback: Boolean(ev.isFallback),
+                                              }
+                                            : m
                                     ),
                                 }));
                             }
@@ -1448,6 +1464,7 @@ export function IshanChatbot() {
                                             disabled={isStreaming}
                                             onChange={(nextModel) => {
                                                 const clean = normalizeChatModel(nextModel);
+                                                selectedModelRef.current = clean;
                                                 setSelectedModel(clean);
                                                 try {
                                                     window.localStorage.setItem('ishan_ai_selected_model_v1', clean);
@@ -2246,8 +2263,16 @@ export function IshanChatbot() {
                                                                             <div className="flex items-center gap-1.5">
                                                                                 {msg.model && (
                                                                                     <span
-                                                                                        title={getChatModelMeta(msg.model).label}
-                                                                                        className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-white/[0.04] border border-neutral-800 text-neutral-400"
+                                                                                        title={
+                                                                                            msg.isFallback && msg.requestedModel && msg.requestedModel !== msg.model
+                                                                                                ? `Requested ${getChatModelMeta(msg.requestedModel).label} — answered by ${getChatModelMeta(msg.model).label}`
+                                                                                                : getChatModelMeta(msg.model).label
+                                                                                        }
+                                                                                        className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded border ${
+                                                                                            msg.isFallback
+                                                                                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                                                                                                : 'bg-white/[0.04] border-neutral-800 text-neutral-400'
+                                                                                        }`}
                                                                                     >
                                                                                         {getChatModelMeta(msg.model).shortLabel}
                                                                                     </span>

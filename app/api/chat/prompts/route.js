@@ -4,18 +4,15 @@ import { PORTFOLIO_SECTIONS } from '@/lib/portfolio-knowledge';
 import { extractVisitorMeta, recordAiUsageEvent } from '@/lib/chat-store';
 import { normalizeLanguageCode, getLanguageMeta } from '@/lib/languages';
 import { TRANSLATIONS } from '@/data/translations';
+import { FAST_CHAT_MODEL, getChatModelMeta, normalizeChatModel } from '@/lib/chat-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-const FAST_PROMPT_MODEL =
-    process.env.NVIDIA_PROMPT_MODEL ||
-    process.env.NVIDIA_FALLBACK_MODEL ||
-    process.env.NVIDIA_MODEL ||
-    'nvidia/nemotron-3.5-lightning-30b-a3b';
+const FALLBACK_PROMPT_MODEL = FAST_CHAT_MODEL;
 
-const CACHE_TTL_MS = 20 * 60 * 1000; // 20 minutes per section+mode+language
+const CACHE_TTL_MS = 20 * 60 * 1000; // 20 minutes per section+mode+language+model
 const promptCache = globalThis.__ishanAiPromptCache || new Map();
 globalThis.__ishanAiPromptCache = promptCache;
 
@@ -95,14 +92,20 @@ export async function POST(request) {
     const langMeta = getLanguageMeta(language);
     const forceRefresh = Boolean(body?.forceRefresh);
     const lastTopic = sanitizeText(body?.lastTopic || '', 160);
+    const requestedModel = body?.model ? normalizeChatModel(body.model) : FALLBACK_PROMPT_MODEL;
+    const visitorProfile = body?.visitorProfile && typeof body.visitorProfile === 'object' ? body.visitorProfile : {};
+    const visitorName = typeof visitorProfile.name === 'string' ? visitorProfile.name.trim().slice(0, 120) : '';
+    const visitorEmail = typeof visitorProfile.email === 'string' ? visitorProfile.email.trim().slice(0, 254) : '';
+    const visitorCompany = typeof visitorProfile.company === 'string' ? visitorProfile.company.trim().slice(0, 120) : '';
 
-    const cacheKey = `${section}:${mode}:${language}`;
+    const cacheKey = `${section}:${mode}:${language}:${requestedModel}`;
     if (!forceRefresh && !lastTopic) {
         const hit = promptCache.get(cacheKey);
         if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {
             return NextResponse.json({
                 prompts: hit.prompts,
                 source: 'ai_cached',
+                model: hit.model || requestedModel,
                 section,
                 language,
             });
@@ -133,67 +136,113 @@ Target language: ${langMeta.name} (${langMeta.nativeLabel}).${lastTopic ? `\nVis
 Output ONLY JSON {"prompts":[...]}.`;
 
     const startedAtMs = Date.now();
-    try {
-        const res = await fetch(NVIDIA_URL, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                model: FAST_PROMPT_MODEL,
-                max_tokens: language === 'en' ? 260 : 420,
-                temperature: forceRefresh ? 0.85 : 0.6,
-                stream: false,
-                chat_template_kwargs: { enable_thinking: false },
-                messages: [
-                    { role: 'system', content: systemPrompt },
-                    { role: 'user', content: userPrompt },
-                ],
-            }),
-            signal: AbortSignal.timeout(9000),
-        });
 
-        if (res.ok) {
-            const json = await res.json();
-            const content = json?.choices?.[0]?.message?.content || '';
-            const prompts = parsePromptsArray(content);
-            if (prompts) {
-                if (!lastTopic) {
-                    promptCache.set(cacheKey, { ts: Date.now(), prompts });
-                }
-                try {
-                    const meta = extractVisitorMeta(request, ip);
-                    const u = json?.usage;
-                    const estPrompt = Math.ceil((systemPrompt.length + userPrompt.length) / 4);
-                    const estComp = Math.ceil(content.length / 4);
-                    await recordAiUsageEvent({
-                        endpoint: 'prompts',
-                        model: FAST_PROMPT_MODEL,
-                        isFallback: false,
-                        status: 'ok',
-                        ip: meta.ip,
-                        location: meta.location,
-                        mode,
-                        activeSection: section,
-                        promptTokens: u?.prompt_tokens ?? estPrompt,
-                        reasoningTokens: u?.completion_tokens_details?.reasoning_tokens ?? 0,
-                        completionTokens: u?.completion_tokens ?? estComp,
-                        totalTokens: u?.total_tokens ?? (u ? (u.prompt_tokens || 0) + (u.completion_tokens || 0) : estPrompt + estComp),
-                        usageSource: u ? 'exact' : 'estimated',
-                        latencyMs: Date.now() - startedAtMs,
-                    });
-                } catch {
-                    /* non-blocking telemetry */
-                }
-                return NextResponse.json({
-                    prompts,
-                    source: 'ai_live',
-                    model: FAST_PROMPT_MODEL,
-                    section,
-                    language,
-                });
+    const invokePromptModel = async (targetModel, timeoutMs) => {
+        const meta = getChatModelMeta(targetModel);
+        const payload = {
+            model: targetModel,
+            max_tokens: meta.enableThinking ? 900 : language === 'en' ? 260 : 420,
+            temperature: forceRefresh ? 0.85 : 0.6,
+            stream: false,
+            messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt },
+            ],
+        };
+        if (targetModel.startsWith('nvidia/') && !meta.enableThinking) {
+            payload.chat_template_kwargs = { enable_thinking: false };
+        }
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const res = await fetch(NVIDIA_URL, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(payload),
+                signal: AbortSignal.timeout(timeoutMs),
+            });
+            if (res.ok) {
+                const json = await res.json();
+                const content = json?.choices?.[0]?.message?.content || '';
+                const prompts = parsePromptsArray(content);
+                if (prompts) return { json, content, prompts };
+                return null;
             }
+            if (attempt === 0 && (res.status === 502 || res.status === 503 || res.status === 504)) {
+                await new Promise((r) => setTimeout(r, 350));
+                continue;
+            }
+            return null;
+        }
+        return null;
+    };
+
+    try {
+        const reqMeta = getChatModelMeta(requestedModel);
+        let actualModel = requestedModel;
+        let isFallback = false;
+        let outcome = null;
+
+        try {
+            outcome = await invokePromptModel(requestedModel, reqMeta.tier === 'preview' ? 6500 : 9000);
+        } catch {
+            outcome = null;
+        }
+
+        if (!outcome && requestedModel !== FALLBACK_PROMPT_MODEL) {
+            actualModel = FALLBACK_PROMPT_MODEL;
+            isFallback = true;
+            try {
+                outcome = await invokePromptModel(FALLBACK_PROMPT_MODEL, 8000);
+            } catch {
+                outcome = null;
+            }
+        }
+
+        if (outcome?.prompts) {
+            const { json, content, prompts } = outcome;
+            if (!lastTopic) {
+                promptCache.set(cacheKey, { ts: Date.now(), prompts, model: actualModel });
+            }
+            try {
+                const meta = extractVisitorMeta(request, ip);
+                const u = json?.usage;
+                const estPrompt = Math.ceil((systemPrompt.length + userPrompt.length) / 4);
+                const estComp = Math.ceil(content.length / 4);
+                await recordAiUsageEvent({
+                    endpoint: 'prompts',
+                    model: actualModel,
+                    requestedModel,
+                    isFallback,
+                    status: 'ok',
+                    visitorName,
+                    visitorEmail,
+                    visitorCompany,
+                    ip: meta.ip,
+                    location: meta.location,
+                    mode,
+                    activeSection: section,
+                    promptTokens: u?.prompt_tokens ?? estPrompt,
+                    reasoningTokens: u?.completion_tokens_details?.reasoning_tokens ?? 0,
+                    completionTokens: u?.completion_tokens ?? estComp,
+                    totalTokens: u?.total_tokens ?? (u ? (u.prompt_tokens || 0) + (u.completion_tokens || 0) : estPrompt + estComp),
+                    usageSource: u ? 'exact' : 'estimated',
+                    latencyMs: Date.now() - startedAtMs,
+                });
+            } catch {
+                /* non-blocking telemetry */
+            }
+            return NextResponse.json({
+                prompts,
+                source: 'ai_live',
+                model: actualModel,
+                requestedModel,
+                isFallback,
+                section,
+                language,
+            });
         }
     } catch {
         /* fast fallback */
