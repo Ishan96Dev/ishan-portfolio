@@ -99,8 +99,8 @@ function ProgressRow({ label, sub, count, total, accent = 'from-teal-400 to-cyan
     const widthPct = Math.max(pct, count > 0 ? 5 : 0);
 
     return (
-        <div className="group rounded-xl px-2.5 py-2 -mx-2.5 hover:bg-white/[0.025] transition-colors space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
+        <div className="group rounded-xl px-2.5 py-2 -mx-1 hover:bg-white/[0.025] transition-colors space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs min-w-0">
                 <div className="min-w-0 flex items-center gap-1.5">
                     <span className="text-neutral-200 font-medium truncate group-hover:text-white transition-colors" title={label}>
                         {label}
@@ -232,17 +232,17 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
             : buckets.length - 1;
     const focused = buckets[effectiveIdx] || null;
 
-    const width = 720;
-    const height = 220;
-    const padX = 28;
-    const padTop = 22;
-    const padBottom = 30;
+    const width = 920;
+    const height = 240;
+    const padX = 32;
+    const padTop = 24;
+    const padBottom = 32;
     const plotW = width - padX * 2;
     const plotH = height - padTop - padBottom;
     const baseY = padTop + plotH;
 
     const stepX = buckets.length > 1 ? plotW / (buckets.length - 1) : 0;
-    const barW = buckets.length > 1 ? Math.max(6, Math.min(24, stepX * 0.42)) : 24;
+    const barW = buckets.length > 1 ? Math.max(8, Math.min(26, stepX * 0.42)) : 26;
 
     const points = buckets.map((b, i) => {
         const x = buckets.length > 1 ? padX + i * stepX : width / 2;
@@ -265,9 +265,9 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
     const accentSecondary = mode === 'traffic' ? '#60a5fa' : '#22d3ee';
 
     return (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
             {/* Live Interactive Readout Pill */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-neutral-950/90 via-[#0d1420]/90 to-neutral-950/90 border border-neutral-800/90">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs px-4 py-3 rounded-xl bg-gradient-to-r from-neutral-950/90 via-[#0d1420]/90 to-neutral-950/90 border border-neutral-800/90">
                 <span className="inline-flex items-center gap-2 text-neutral-300 font-semibold">
                     <span
                         className="w-2 h-2 rounded-full"
@@ -303,10 +303,10 @@ function InteractiveTimeSeriesChart({ buckets, mode }) {
             </div>
 
             {/* Smooth Animated Hybrid Area + Bar SVG Chart */}
-            <div className="w-full overflow-hidden rounded-xl bg-[#070b12]/80 border border-neutral-800/70 px-1 pt-1">
+            <div className="w-full overflow-hidden rounded-xl bg-[#070b12]/80 border border-neutral-800/70 px-2 pt-2 pb-1">
                 <svg
                     viewBox={`0 0 ${width} ${height}`}
-                    className="w-full h-[200px] sm:h-[225px] select-none"
+                    className="w-full h-[205px] sm:h-[235px] select-none"
                     role="img"
                     aria-label={mode === 'traffic' ? 'Portfolio traffic over time' : 'AI token usage over time'}
                 >
@@ -877,10 +877,10 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
     ];
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-6">
             {/* Top Analytics Control Strip */}
-            <div className="rounded-2xl border border-neutral-800/90 bg-[#0c1018]/90 backdrop-blur-md p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
+            <div className="rounded-2xl border border-neutral-800/90 bg-[#0c1018]/90 backdrop-blur-md p-4 sm:px-5 sm:py-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                     <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-xs font-semibold text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.16)]">
                         <span className="relative flex h-2 w-2">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -891,7 +891,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                     <button
                         type="button"
                         onClick={() => setHideBots((v) => !v)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
                             hideBots
                                 ? 'bg-teal-500/15 border-teal-500/35 text-teal-300 hover:bg-teal-500/25'
                                 : 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25'
@@ -906,7 +906,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                         <button
                             type="button"
                             onClick={onPurgeBots}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-300 hover:bg-rose-500/20 transition-colors"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-rose-500/10 border border-rose-500/30 text-rose-300 hover:bg-rose-500/20 transition-colors"
                         >
                             <Trash2 size={11} />
                             Purge {botVisitsCount} Bot{botVisitsCount === 1 ? '' : 's'}
@@ -914,7 +914,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                     )}
                 </div>
 
-                <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 self-start sm:self-auto">
+                <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 self-start md:self-auto shrink-0">
                     {RANGE_OPTIONS.map((opt) => (
                         <button
                             key={opt.id}
@@ -923,7 +923,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                 setRange(opt.id);
                                 setAnchorMs(Date.now());
                             }}
-                            className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                                 range === opt.id
                                     ? 'bg-gradient-to-r from-teal-500/25 to-cyan-500/15 text-teal-200 border border-teal-500/45 shadow-[0_0_12px_rgba(20,184,166,0.18)]'
                                     : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
@@ -936,7 +936,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
             </div>
 
             {/* 6 Animated KPI Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
                 {kpiCards.map((card, i) => {
                     const Icon = card.icon;
                     return (
@@ -946,23 +946,23 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                             animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
                             transition={{ duration: 0.35, delay: i * 0.04 }}
                             whileHover={shouldReduceMotion ? undefined : { y: -3, transition: { duration: 0.18 } }}
-                            className="relative overflow-hidden rounded-2xl bg-[#0c1018] border border-neutral-800/90 hover:border-teal-500/35 hover:shadow-[0_10px_28px_rgba(20,184,166,0.08)] transition-all p-4 space-y-2.5"
+                            className="relative overflow-hidden rounded-2xl bg-[#0c1018] border border-neutral-800/90 hover:border-teal-500/35 hover:shadow-[0_10px_28px_rgba(20,184,166,0.08)] transition-all p-4 sm:p-5 space-y-3 min-w-0"
                         >
                             <span
                                 aria-hidden="true"
                                 className={`absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r ${card.topBar}`}
                             />
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2 min-w-0">
                                 <span className="text-xs font-medium text-neutral-400 truncate">{card.label}</span>
                                 <span className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${card.iconCls}`}>
                                     <Icon size={14} />
                                 </span>
                             </div>
-                            <div>
+                            <div className="min-w-0">
                                 <p className={`text-2xl font-bold tabular-nums ${card.valueCls || 'text-neutral-100'}`}>
                                     {card.value}
                                 </p>
-                                <p className="text-[11px] text-neutral-500 truncate mt-0.5">{card.sub}</p>
+                                <p className="text-[11px] text-neutral-500 truncate mt-1">{card.sub}</p>
                             </div>
                         </motion.div>
                     );
@@ -970,22 +970,22 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
             </div>
 
             {/* Interactive Smooth Hybrid Chart Card */}
-            <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
+            <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
+                    <div className="min-w-0">
                         <h2 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-2">
-                            <TrendingUp size={16} className="text-teal-400" />
-                            {chartMode === 'traffic' ? 'Traffic & Unique Visitors Over Time' : 'AI Token Consumption Over Time'}
+                            <TrendingUp size={16} className="text-teal-400 shrink-0" />
+                            <span>{chartMode === 'traffic' ? 'Traffic & Unique Visitors Over Time' : 'AI Token Consumption Over Time'}</span>
                         </h2>
-                        <p className="text-xs text-neutral-500 mt-0.5">
+                        <p className="text-xs text-neutral-500 mt-1">
                             Smooth cubic area &amp; bar telemetry — hover or tap any point for exact {range === '24h' ? 'hourly' : 'daily'} details
                         </p>
                     </div>
-                    <div className="flex items-center gap-1.5 bg-neutral-950 p-1 rounded-xl border border-neutral-800 self-start sm:self-auto">
+                    <div className="flex items-center gap-1.5 bg-neutral-950 p-1 rounded-xl border border-neutral-800 self-start sm:self-auto shrink-0">
                         <button
                             type="button"
                             onClick={() => setChartMode('traffic')}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                                 chartMode === 'traffic'
                                     ? 'bg-gradient-to-r from-teal-500/25 to-cyan-500/15 text-teal-200 border border-teal-500/40 shadow-[0_0_12px_rgba(20,184,166,0.2)]'
                                     : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
@@ -996,7 +996,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                         <button
                             type="button"
                             onClick={() => setChartMode('tokens')}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                                 chartMode === 'tokens'
                                     ? 'bg-gradient-to-r from-purple-500/25 to-fuchsia-500/15 text-purple-200 border border-purple-500/40 shadow-[0_0_12px_rgba(168,85,247,0.2)]'
                                     : 'text-neutral-400 hover:text-neutral-200 border border-transparent'
@@ -1011,20 +1011,20 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
             </section>
 
             {/* 2-Column GA4 Breakdowns: Pages & Sections + Acquisition & Conversion Funnel */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 sm:p-6 space-y-5 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
-                            <FileText size={15} className="text-cyan-400" />
-                            Pages &amp; Portfolio Sections Visited
+                        <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2 min-w-0">
+                            <FileText size={15} className="text-cyan-400 shrink-0" />
+                            <span className="truncate">Pages &amp; Portfolio Sections Visited</span>
                         </h3>
-                        <span className="text-[11px] text-neutral-500">
+                        <span className="text-[11px] text-neutral-500 shrink-0">
                             {pagesBreakdown.length} routes · {sectionReach.length} sections
                         </span>
                     </div>
 
-                    <div className="space-y-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-1">
+                    <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-2">
                             Pages / URL Routes Hit
                         </p>
                         {pagesBreakdown.length === 0 ? (
@@ -1044,11 +1044,11 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                         )}
                     </div>
 
-                    <div className="pt-3 border-t border-neutral-800/80 space-y-2">
+                    <div className="pt-4 border-t border-neutral-800/80 space-y-2.5">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                             Section Scroll Reach (% of Visitors)
                         </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-0.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
                             {sectionReach.map((s) => (
                                 <ProgressRow
                                     key={s.label}
@@ -1063,17 +1063,17 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                     </div>
                 </section>
 
-                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
+                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 sm:p-6 space-y-5 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
-                            <Compass size={15} className="text-blue-400" />
-                            Traffic Acquisition &amp; Conversion Funnel
+                        <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2 min-w-0">
+                            <Compass size={15} className="text-blue-400 shrink-0" />
+                            <span className="truncate">Traffic Acquisition &amp; Conversion Funnel</span>
                         </h3>
-                        <span className="text-[11px] text-neutral-500">{visits.length} visits</span>
+                        <span className="text-[11px] text-neutral-500 shrink-0">{visits.length} visits</span>
                     </div>
 
-                    <div className="space-y-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-1">
+                    <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-2">
                             Top Acquisition Sources
                         </p>
                         {trafficSources.length === 0 ? (
@@ -1092,8 +1092,8 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                         )}
                     </div>
 
-                    <div className="pt-3 border-t border-neutral-800/80 space-y-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-1">
+                    <div className="pt-4 border-t border-neutral-800/80 space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-2">
                             Visitor → AI Lead Conversion Funnel
                         </p>
                         {conversionFunnel.map((stage) => (
@@ -1111,14 +1111,14 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
             </div>
 
             {/* 3-Column Audience & Tech Grid with Animated Device Donut */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 sm:p-6 space-y-5 min-w-0">
                     <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
-                        <MapPin size={15} className="text-teal-400" />
+                        <MapPin size={15} className="text-teal-400 shrink-0" />
                         Geography, ISPs &amp; Networks
                     </h3>
-                    <div className="space-y-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-1">
+                    <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-2">
                             Top Locations
                         </p>
                         {topLocations.length === 0 ? (
@@ -1135,8 +1135,8 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                             ))
                         )}
                     </div>
-                    <div className="pt-3 border-t border-neutral-800/80 space-y-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 flex items-center gap-1 mb-1">
+                    <div className="pt-4 border-t border-neutral-800/80 space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 flex items-center gap-1.5 mb-2">
                             <Network size={11} /> Top ISPs / ASN / Reverse DNS
                         </p>
                         {topIsps.length === 0 ? (
@@ -1156,12 +1156,12 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                 </section>
 
                 {/* Tech, Devices (Animated Donut) & Screens */}
-                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
+                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 sm:p-6 space-y-5 min-w-0">
                     <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
-                        <Laptop size={15} className="text-purple-400" />
+                        <Laptop size={15} className="text-purple-400 shrink-0" />
                         Tech, Devices &amp; Screens
                     </h3>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-5">
                         <AnimatedDonutChart
                             size={112}
                             centerValue={visits.length}
@@ -1172,7 +1172,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                 { label: 'Mobile', value: deviceBreakdown.Mobile, color: '#c084fc', glow: 'rgba(192,132,252,0.5)' },
                             ]}
                         />
-                        <div className="flex-1 space-y-2 min-w-0">
+                        <div className="flex-1 space-y-2.5 min-w-0">
                             {[
                                 { label: 'Desktop', count: deviceBreakdown.Desktop, icon: Laptop, dot: 'bg-teal-400', text: 'text-teal-300' },
                                 { label: 'Tablet', count: deviceBreakdown.Tablet, icon: Tablet, dot: 'bg-blue-400', text: 'text-blue-300' },
@@ -1194,8 +1194,8 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-neutral-800/80">
-                        <div className="space-y-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-neutral-800/80">
+                        <div className="space-y-1.5 min-w-0">
                             <p className="text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">Browsers</p>
                             {topBrowsers.map((b) => (
                                 <ProgressRow
@@ -1208,7 +1208,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                 />
                             ))}
                         </div>
-                        <div className="space-y-1">
+                        <div className="space-y-1.5 min-w-0">
                             <p className="text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">Operating Systems</p>
                             {topOs.map((o) => (
                                 <ProgressRow
@@ -1224,11 +1224,11 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                     </div>
 
                     {topScreens.length > 0 && (
-                        <div className="pt-2 border-t border-neutral-800/80 flex flex-wrap gap-1.5">
+                        <div className="pt-3 border-t border-neutral-800/80 flex flex-wrap gap-1.5">
                             {topScreens.map((sc) => (
                                 <span
                                     key={sc.label}
-                                    className="text-[10.5px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] border border-neutral-800 text-neutral-300"
+                                    className="text-[10.5px] font-mono px-2.5 py-1 rounded-md bg-white/[0.04] border border-neutral-800 text-neutral-300"
                                 >
                                     {sc.label} ({sc.count})
                                 </span>
@@ -1238,13 +1238,13 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                 </section>
 
                 {/* Key Events & Recent Visitors */}
-                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-4">
+                <section className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 sm:p-6 space-y-5 min-w-0">
                     <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
-                        <MousePointerClick size={15} className="text-amber-400" />
+                        <MousePointerClick size={15} className="text-amber-400 shrink-0" />
                         Key Events &amp; Recent Visitors
                     </h3>
 
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                             Tracked Outbound &amp; Conversion Events
                         </p>
@@ -1256,12 +1256,12 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                             eventBreakdown.map((ev) => (
                                 <div
                                     key={ev.type}
-                                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-neutral-950/80 border border-neutral-800/80 hover:border-amber-500/30 transition-colors text-xs"
+                                    className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-neutral-800/80 hover:border-amber-500/30 transition-colors text-xs"
                                 >
                                     <div className="min-w-0">
                                         <p className="font-medium text-neutral-200 truncate">{ev.label}</p>
                                         {ev.lastLabel && (
-                                            <p className="text-[10px] text-neutral-500 truncate">{ev.lastLabel}</p>
+                                            <p className="text-[10px] text-neutral-500 truncate mt-0.5">{ev.lastLabel}</p>
                                         )}
                                     </div>
                                     <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold tabular-nums text-[11px] shrink-0">
@@ -1272,7 +1272,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                         )}
                     </div>
 
-                    <div className="pt-3 border-t border-neutral-800/80 space-y-2">
+                    <div className="pt-4 border-t border-neutral-800/80 space-y-2.5">
                         <div className="flex items-center justify-between">
                             <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                                 Latest Portfolio Visitors
@@ -1287,7 +1287,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                 </button>
                             )}
                         </div>
-                        <div className="space-y-2">
+                        <div className="space-y-2.5">
                             {visits.length === 0 ? (
                                 <p className="text-xs text-neutral-500 py-3">
                                     {botVisitsCount > 0 && hideBots
@@ -1303,7 +1303,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                             key={v.visitId || v.id}
                                             type="button"
                                             onClick={() => onJumpToVisit?.(v.ip || v.visitorEmail || v.visitorName || '')}
-                                            className="w-full text-left px-3 py-2.5 rounded-xl bg-neutral-950/85 border border-neutral-800/80 hover:border-teal-500/40 hover:bg-neutral-900/80 transition-all space-y-1"
+                                            className="w-full text-left px-3.5 py-2.5 rounded-xl bg-neutral-950/85 border border-neutral-800/80 hover:border-teal-500/40 hover:bg-neutral-900/80 transition-all space-y-1"
                                         >
                                             <div className="flex items-center justify-between gap-2">
                                                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1345,9 +1345,9 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
             {/* ═══════════════════════════════════════════════════════════════ */}
             {/* DETAILED AI MODEL & TOKEN TELEMETRY SECTION                     */}
             {/* ═══════════════════════════════════════════════════════════════ */}
-            <section className="rounded-2xl border border-purple-500/25 bg-[#0c1018] p-4 sm:p-5 space-y-5">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-neutral-800/90">
-                    <div className="flex items-center gap-4">
+            <section className="rounded-2xl border border-purple-500/25 bg-[#0c1018] p-5 sm:p-6 space-y-6">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-neutral-800/90">
+                    <div className="flex items-center gap-4 min-w-0">
                         <AnimatedDonutChart
                             size={86}
                             centerValue={fmtNum(summary.totalTokens)}
@@ -1358,9 +1358,9 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                 { label: 'Output', value: summary.completionTokens, color: '#34d399', glow: 'rgba(52,211,153,0.5)' },
                             ]}
                         />
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0">
                             <h2 className="text-base font-bold text-neutral-100 flex items-center gap-2">
-                                <Sparkles size={16} className="text-purple-400" />
+                                <Sparkles size={16} className="text-purple-400 shrink-0" />
                                 Detailed AI Model &amp; Token Telemetry
                             </h2>
                             <p className="text-xs text-neutral-400 max-w-xl">
@@ -1368,25 +1368,25 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                             </p>
                         </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 font-mono tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+                        <span className="px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 font-mono tabular-nums">
                             In: {fmtNum(summary.promptTokens)}
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-300 font-mono tabular-nums">
+                        <span className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-300 font-mono tabular-nums">
                             Reason: {fmtNum(summary.reasoningTokens)}
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 font-mono tabular-nums">
+                        <span className="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 font-mono tabular-nums">
                             Out: {fmtNum(summary.completionTokens)}
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-purple-500/15 border border-purple-500/35 text-purple-200 font-mono font-bold tabular-nums">
+                        <span className="px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/35 text-purple-200 font-mono font-bold tabular-nums">
                             Total: {fmtNum(summary.totalTokens)}
                         </span>
                     </div>
                 </div>
 
                 {/* Model Breakdown + Per-Person AI Token Leaderboard */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="rounded-xl border border-neutral-800/90 bg-[#080c13] p-4 space-y-3">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div className="rounded-xl border border-neutral-800/90 bg-[#080c13] p-4 sm:p-5 space-y-3.5 min-w-0">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
                             <Layers size={13} className="text-purple-400" /> Usage by AI Model
                         </h3>
@@ -1453,7 +1453,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                         )}
                     </div>
 
-                    <div className="rounded-xl border border-neutral-800/90 bg-[#080c13] p-4 space-y-3">
+                    <div className="rounded-xl border border-neutral-800/90 bg-[#080c13] p-4 sm:p-5 space-y-3.5 min-w-0">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
                             <Bot size={13} className="text-teal-400" /> AI Token Usage by Person
                         </h3>
@@ -1535,27 +1535,27 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                             <table className="w-full min-w-[780px] text-left border-collapse text-xs">
                                 <thead>
                                     <tr className="border-b border-neutral-800/90 text-[10.5px] uppercase tracking-wider text-neutral-500 bg-neutral-950/60">
-                                        <th className="py-2.5 px-3 font-semibold">Time</th>
-                                        <th className="py-2.5 px-3 font-semibold">Visitor</th>
-                                        <th className="py-2.5 px-3 font-semibold">Endpoint &amp; Model</th>
-                                        <th className="py-2.5 px-3 font-semibold text-right">Prompt</th>
-                                        <th className="py-2.5 px-3 font-semibold text-right">Reason</th>
-                                        <th className="py-2.5 px-3 font-semibold text-right">Output</th>
-                                        <th className="py-2.5 px-3 font-semibold text-right">Total Tok</th>
-                                        <th className="py-2.5 px-3 font-semibold text-right">Latency</th>
-                                        <th className="py-2.5 px-3 font-semibold text-right">Act</th>
+                                        <th className="py-3 px-3.5 font-semibold">Time</th>
+                                        <th className="py-3 px-3.5 font-semibold">Visitor</th>
+                                        <th className="py-3 px-3.5 font-semibold">Endpoint &amp; Model</th>
+                                        <th className="py-3 px-3.5 font-semibold text-right">Prompt</th>
+                                        <th className="py-3 px-3.5 font-semibold text-right">Reason</th>
+                                        <th className="py-3 px-3.5 font-semibold text-right">Output</th>
+                                        <th className="py-3 px-3.5 font-semibold text-right">Total Tok</th>
+                                        <th className="py-3 px-3.5 font-semibold text-right">Latency</th>
+                                        <th className="py-3 px-3.5 font-semibold text-right">Act</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-neutral-800/60">
                                     {paginatedLedger.map((a) => (
                                         <tr key={a.id} className="hover:bg-white/[0.02] transition-colors">
-                                            <td className="py-2.5 px-3 text-neutral-400 whitespace-nowrap tabular-nums">
+                                            <td className="py-3 px-3.5 text-neutral-400 whitespace-nowrap tabular-nums">
                                                 <span className="inline-flex items-center gap-1">
                                                     <Clock size={10} className="text-neutral-600" />
                                                     {fmtTimeShort(a.ts)}
                                                 </span>
                                             </td>
-                                            <td className="py-2.5 px-3 max-w-[180px]">
+                                            <td className="py-3 px-3.5 max-w-[190px]">
                                                 <p className="font-medium text-neutral-200 truncate">
                                                     {a.visitorName || (a.endpoint === 'prompts' ? 'Portfolio Auto-Prompts' : 'Anonymous')}
                                                 </p>
@@ -1563,7 +1563,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                                     {a.visitorEmail || a.location || a.ip || '—'}
                                                 </p>
                                             </td>
-                                            <td className="py-2.5 px-3">
+                                            <td className="py-3 px-3.5">
                                                 <div className="flex flex-wrap items-center gap-1.5">
                                                     <span
                                                         className={`text-[10px] font-semibold px-1.5 py-0.5 rounded uppercase ${
@@ -1574,7 +1574,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                                     >
                                                         {a.endpoint}
                                                     </span>
-                                                    <span className="font-mono text-[11px] text-neutral-300 truncate max-w-[210px]" title={a.model}>
+                                                    <span className="font-mono text-[11px] text-neutral-300 truncate max-w-[230px]" title={a.model}>
                                                         {a.model}
                                                     </span>
                                                     {a.isFallback && (
@@ -1592,21 +1592,21 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                                     </p>
                                                 )}
                                                 {a.toolsUsed?.length > 0 && (
-                                                    <p className="text-[10px] text-neutral-500 font-mono mt-0.5 truncate max-w-[240px]">
+                                                    <p className="text-[10px] text-neutral-500 font-mono mt-0.5 truncate max-w-[250px]">
                                                         tools: {a.toolsUsed.join(', ')}
                                                     </p>
                                                 )}
                                             </td>
-                                            <td className="py-2.5 px-3 text-right font-mono text-cyan-300 tabular-nums">
+                                            <td className="py-3 px-3.5 text-right font-mono text-cyan-300 tabular-nums">
                                                 {a.promptTokens.toLocaleString()}
                                             </td>
-                                            <td className="py-2.5 px-3 text-right font-mono text-amber-300 tabular-nums">
+                                            <td className="py-3 px-3.5 text-right font-mono text-amber-300 tabular-nums">
                                                 {a.reasoningTokens.toLocaleString()}
                                             </td>
-                                            <td className="py-2.5 px-3 text-right font-mono text-emerald-300 tabular-nums">
+                                            <td className="py-3 px-3.5 text-right font-mono text-emerald-300 tabular-nums">
                                                 {a.completionTokens.toLocaleString()}
                                             </td>
-                                            <td className="py-2.5 px-3 text-right font-mono font-bold text-purple-200 whitespace-nowrap tabular-nums">
+                                            <td className="py-3 px-3.5 text-right font-mono font-bold text-purple-200 whitespace-nowrap tabular-nums">
                                                 {a.totalTokens.toLocaleString()}{' '}
                                                 <span
                                                     className={`text-[9.5px] font-sans font-semibold px-1 py-0.5 rounded ${
@@ -1618,10 +1618,10 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                                     {a.usageSource === 'exact' ? 'Exact' : 'Est'}
                                                 </span>
                                             </td>
-                                            <td className="py-2.5 px-3 text-right font-mono text-neutral-400 whitespace-nowrap tabular-nums">
+                                            <td className="py-3 px-3.5 text-right font-mono text-neutral-400 whitespace-nowrap tabular-nums">
                                                 {a.latencyMs ? `${a.latencyMs}ms` : '—'}
                                             </td>
-                                            <td className="py-2.5 px-3 text-right">
+                                            <td className="py-3 px-3.5 text-right">
                                                 {onDeleteAiUsage && (
                                                     <button
                                                         type="button"

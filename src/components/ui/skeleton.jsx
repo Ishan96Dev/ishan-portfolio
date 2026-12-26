@@ -166,7 +166,7 @@ export function AdminDashboardSkeleton() {
         >
             {/* Top Sticky Command Bar Skeleton */}
             <div className="border-b border-neutral-800/90 bg-[#07090d]/95">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <Skeleton className="h-8 w-24 rounded-lg" />
                         <Skeleton className="h-9 w-9 rounded-full" />
@@ -183,23 +183,23 @@ export function AdminDashboardSkeleton() {
                 </div>
             </div>
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
                 {/* Tabs & Search Skeleton */}
-                <div className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap gap-2">
                         {Array.from({ length: 6 }).map((_, i) => (
                             <Skeleton key={i} className="h-9 w-28 rounded-xl" />
                         ))}
                     </div>
-                    <Skeleton className="h-9 w-full lg:w-72 rounded-xl" />
+                    <Skeleton className="h-9 w-full sm:w-80 rounded-xl" />
                 </div>
 
                 {/* 6 KPI Cards Skeleton */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
                     {Array.from({ length: 6 }).map((_, i) => (
                         <div
                             key={i}
-                            className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 space-y-3"
+                            className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-4 sm:p-5 space-y-3"
                         >
                             <div className="flex items-center justify-between">
                                 <Skeleton className="h-3.5 w-20 rounded" />
@@ -212,7 +212,7 @@ export function AdminDashboardSkeleton() {
                 </div>
 
                 {/* Hybrid Area+Bar Chart Card Skeleton */}
-                <div className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 space-y-4">
+                <div className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                         <div className="space-y-2">
                             <Skeleton className="h-5 w-56 rounded-lg" />
@@ -220,15 +220,15 @@ export function AdminDashboardSkeleton() {
                         </div>
                         <Skeleton className="h-9 w-40 rounded-xl" />
                     </div>
-                    <Skeleton className="h-[220px] w-full rounded-xl" />
+                    <Skeleton className="h-[235px] w-full rounded-xl" />
                 </div>
 
                 {/* 2-Column Analytics Breakdown Skeletons */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     {Array.from({ length: 2 }).map((_, i) => (
                         <div
                             key={i}
-                            className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 space-y-3.5"
+                            className="rounded-2xl border border-neutral-800/90 bg-[#0c1018] p-5 sm:p-6 space-y-3.5"
                         >
                             <Skeleton className="h-5 w-48 rounded-lg" />
                             {Array.from({ length: 4 }).map((__, j) => (

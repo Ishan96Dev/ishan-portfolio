@@ -17,6 +17,7 @@ export function CustomPagination({
     pageSize = 10,
     pageSizeOptions = [6, 10, 20],
     allowAll = false,
+    compact = false,
     onPageChange,
     onPageSizeChange,
     ariaLabel = 'Pagination navigation',
@@ -91,10 +92,18 @@ export function CustomPagination({
     return (
         <nav
             aria-label={ariaLabel}
-            className={`rounded-2xl border border-neutral-800/90 bg-[#0c1018]/90 backdrop-blur-md px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-[0_8px_30px_rgba(0,0,0,0.35)] ${className}`}
+            className={`rounded-2xl border border-neutral-800/90 bg-[#0c1018]/90 backdrop-blur-md ${
+                compact
+                    ? 'px-3.5 py-2.5 flex flex-col items-stretch gap-2.5'
+                    : 'px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3'
+            } shadow-[0_8px_30px_rgba(0,0,0,0.35)] ${className}`}
         >
             {/* Left: Displaying X–Y of N records + Auto-flipping Page Size Select */}
-            <div className="flex flex-wrap items-center justify-between md:justify-start gap-3 text-xs text-neutral-400">
+            <div
+                className={`flex flex-wrap items-center ${
+                    compact ? 'justify-between' : 'justify-between md:justify-start'
+                } gap-3 text-xs text-neutral-400`}
+            >
                 <p className="tabular-nums">
                     {t('pgDisplaying')}{' '}
                     <strong className="text-neutral-100">
@@ -106,7 +115,7 @@ export function CustomPagination({
                 </p>
 
                 {onPageSizeChange && (
-                    <div className="w-36 shrink-0">
+                    <div className={compact ? 'w-32 shrink-0' : 'w-36 shrink-0'}>
                         <CustomSelect
                             ariaLabel={t('pgPerPage')}
                             placement="auto"
@@ -122,7 +131,11 @@ export function CustomPagination({
             </div>
 
             {/* Right: First | Prev | Page Pills | Modern Custom Numeric Stepper | Next | Last */}
-            <div className="flex flex-wrap items-center justify-center md:justify-end gap-1.5">
+            <div
+                className={`flex flex-wrap items-center ${
+                    compact ? 'justify-between' : 'justify-center md:justify-end'
+                } gap-1.5`}
+            >
                 <motion.button
                     type="button"
                     whileTap={safePage > 1 ? tapAnim : undefined}
@@ -132,7 +145,7 @@ export function CustomPagination({
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/90 text-xs font-medium text-neutral-300 hover:border-teal-500/50 hover:text-teal-300 hover:bg-teal-500/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
                 >
                     <ChevronsLeft size={13} aria-hidden="true" />
-                    <span className="hidden sm:inline">{t('pgFirst')}</span>
+                    {!compact && <span className="hidden sm:inline">{t('pgFirst')}</span>}
                 </motion.button>
 
                 <motion.button
@@ -144,10 +157,11 @@ export function CustomPagination({
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/90 text-xs font-medium text-neutral-300 hover:border-teal-500/50 hover:text-teal-300 hover:bg-teal-500/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
                 >
                     <ChevronLeft size={13} aria-hidden="true" />
-                    <span className="hidden sm:inline">{t('pgPrev')}</span>
+                    {!compact && <span className="hidden sm:inline">{t('pgPrev')}</span>}
                 </motion.button>
 
                 {/* Numbered pills */}
+                {!compact && (
                 <div className="hidden lg:flex items-center gap-1">
                     {pageNumbers.map((item) =>
                         typeof item === 'string' ? (
@@ -173,6 +187,7 @@ export function CustomPagination({
                         )
                     )}
                 </div>
+                )}
 
                 {/* Modern Custom Numeric Stepper (Zero native browser up/down arrows!) */}
                 <form
@@ -234,7 +249,7 @@ export function CustomPagination({
                     aria-label={t('pgNext')}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/90 text-xs font-medium text-neutral-300 hover:border-teal-500/50 hover:text-teal-300 hover:bg-teal-500/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
                 >
-                    <span className="hidden sm:inline">{t('pgNext')}</span>
+                    {!compact && <span className="hidden sm:inline">{t('pgNext')}</span>}
                     <ChevronRight size={13} aria-hidden="true" />
                 </motion.button>
 
@@ -246,7 +261,7 @@ export function CustomPagination({
                     aria-label={t('pgLast')}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-neutral-800 bg-neutral-950/90 text-xs font-medium text-neutral-300 hover:border-teal-500/50 hover:text-teal-300 hover:bg-teal-500/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-all"
                 >
-                    <span className="hidden sm:inline">{t('pgLast')}</span>
+                    {!compact && <span className="hidden sm:inline">{t('pgLast')}</span>}
                     <ChevronsRight size={13} aria-hidden="true" />
                 </motion.button>
             </div>
