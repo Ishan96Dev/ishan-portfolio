@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Link as LinkIcon, User, Briefcase, Mail, Home, FolderKanban } from 'lucide-react';
+import { Link as LinkIcon, User, Briefcase, Mail, Home, FolderKanban, HelpCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSitePreferences } from '@/context/site-preferences-context';
 import { LanguageSwitcher } from '@/components/ui/language-switcher';
@@ -24,6 +24,7 @@ export function TubelightNavbar() {
             { id: 'github', tab: 'Projects' },
             { id: 'architecture', tab: 'Projects' },
             { id: 'exploring', tab: 'Projects' },
+            { id: 'faq', tab: 'FAQ' },
             { id: 'contact', tab: 'Contact' },
         ];
         const handleScroll = () => {
@@ -61,6 +62,7 @@ export function TubelightNavbar() {
         { id: 'Skills', label: t('navSkills'), url: '#skills', icon: LinkIcon },
         { id: 'Experience', label: t('navExperience'), url: '#experience', icon: Briefcase },
         { id: 'Projects', label: t('navProjects'), url: '#projects', icon: FolderKanban },
+        { id: 'FAQ', label: t('navFaq'), url: '#faq', icon: HelpCircle },
         { id: 'Contact', label: t('navContact'), url: '#contact', icon: Mail },
     ];
 

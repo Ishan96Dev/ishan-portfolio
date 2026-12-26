@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { showAppToast } from '@/components/ui/toast-provider';
 import {
     Server, Globe, Brain, Database,
     TestTube2, Container, GitBranch, Archive, Wrench,
@@ -181,6 +182,26 @@ export function SkillsSection() {
     const shouldReduceMotion = useReducedMotion();
     const { t } = useSitePreferences();
     const [activeId, setActiveId] = useState('backend');
+
+    // Listen for live agentic filter actions from Ishan AI
+    useEffect(() => {
+        const onAgentAction = (event) => {
+            const detail = event?.detail;
+            if (!detail || detail.action !== 'filter_skills') return;
+            const target = SKILL_CATEGORIES.find((c) => c.id === detail.skillCategory);
+            if (target) {
+                setActiveId(target.id);
+                document.getElementById('skills')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                showAppToast({
+                    title: `Skills → ${target.label}`,
+                    description: 'Filtered by Ishan AI',
+                    tone: 'teal',
+                });
+            }
+        };
+        window.addEventListener('ishan-agent-action', onAgentAction);
+        return () => window.removeEventListener('ishan-agent-action', onAgentAction);
+    }, []);
 
     const active = SKILL_CATEGORIES.find((c) => c.id === activeId) ?? SKILL_CATEGORIES[0];
     const colors = COLOR_MAP[active.color];

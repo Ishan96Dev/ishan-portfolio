@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
+import { motion, useReducedMotion } from 'framer-motion';
 import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 import {
     ExternalLink,
@@ -20,6 +21,12 @@ import {
     CheckCircle2,
     AlertCircle,
     Layers,
+    HelpCircle,
+    MessageSquareReply,
+    Send,
+    Wand2,
+    ChevronDown,
+    Loader2,
 } from 'lucide-react';
 
 import projectCreatorNexus from '@/assets/project-creator-nexus.webp';
@@ -622,7 +629,455 @@ function TourCardWidget({ label, summary, nextSection, onSendPrompt }) {
     );
 }
 
-export function ChatWidgetRenderer({ widget, onSendPrompt, onSwitchToContact }) {
+// ─── 9. Modern Interactive Clarifying Q&A Card (Model → User Question Back) ──
+function ClarifyingQuestionWidget({
+    question,
+    context,
+    topicMismatch = false,
+    multiSelect = false,
+    allowCustomAnswer = true,
+    options = [],
+    onSendPrompt,
+}) {
+    const shouldReduceMotion = useReducedMotion();
+    const [selectedIds, setSelectedIds] = useState([]);
+    const [customText, setCustomText] = useState('');
+    const [submittedAnswer, setSubmittedAnswer] = useState('');
+
+    const commitAnswer = (displayLabel, promptToSend) => {
+        if (!promptToSend || submittedAnswer) return;
+        setSubmittedAnswer(displayLabel);
+        onSendPrompt?.(promptToSend);
+    };
+
+    const handleOptionClick = (opt) => {
+        if (submittedAnswer) return;
+        if (!multiSelect) {
+            commitAnswer(opt.label, opt.value || opt.label);
+            return;
+        }
+        setSelectedIds((prev) =>
+            prev.includes(opt.id) ? prev.filter((x) => x !== opt.id) : [...prev, opt.id]
+        );
+    };
+
+    const handleMultiSubmit = () => {
+        if (submittedAnswer) return;
+        const picked = options.filter((o) => selectedIds.includes(o.id));
+        const parts = picked.map((o) => o.label);
+        if (customText.trim()) parts.push(customText.trim());
+        if (parts.length === 0) return;
+        const label = parts.join(' + ');
+        const prompt =
+            picked.length === 1 && !customText.trim()
+                ? picked[0].value || picked[0].label
+                : `Here is my clarification: ${parts.join('; ')}`;
+        commitAnswer(label, prompt);
+    };
+
+    const handleCustomSubmit = (e) => {
+        e.preventDefault();
+        const trimmed = customText.trim();
+        if (!trimmed || submittedAnswer) return;
+        if (multiSelect && selectedIds.length > 0) {
+            handleMultiSubmit();
+            return;
+        }
+        commitAnswer(trimmed, trimmed);
+    };
+
+    const accentBorder = topicMismatch ? 'border-amber-500/35' : 'border-purple-500/35';
+    const accentGlow = topicMismatch
+        ? 'from-amber-500/[0.10] via-[#0c1018] to-purple-500/[0.08]'
+        : 'from-purple-500/[0.10] via-[#0c1018] to-teal-500/[0.08]';
+
+    return (
+        <motion.div
+            initial={shouldReduceMotion ? undefined : { opacity: 0, y: 8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            className={`my-2 rounded-2xl border ${accentBorder} bg-gradient-to-br ${accentGlow} p-3.5 space-y-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)]`}
+        >
+            {/* Header badge */}
+            <div className="flex items-center justify-between gap-2">
+                <span
+                    className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                        topicMismatch
+                            ? 'bg-amber-500/15 border-amber-500/35 text-amber-200'
+                            : 'bg-purple-500/15 border-purple-400/35 text-purple-200'
+                    }`}
+                >
+                    <HelpCircle size={10.5} aria-hidden="true" />
+                    {topicMismatch ? 'Topic Clarification' : 'Question for You'}
+                </span>
+                {submittedAnswer ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
+                        <CheckCircle2 size={11} aria-hidden="true" />
+                        Answered
+                    </span>
+                ) : multiSelect ? (
+                    <span className="text-[10px] text-neutral-400">Select one or more</span>
+                ) : (
+                    <span className="text-[10px] text-neutral-400">Pick an option</span>
+                )}
+            </div>
+
+            {/* Question & optional context */}
+            <div className="space-y-1">
+                <p className="text-[12.5px] font-bold text-neutral-100 leading-snug">{question}</p>
+                {context && (
+                    <p className="text-[11px] text-neutral-400 leading-relaxed">{context}</p>
+                )}
+            </div>
+
+            {/* Answered State vs Interactive Option Cards */}
+            {submittedAnswer ? (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] px-3 py-2 flex items-start gap-2">
+                    <MessageSquareReply size={13} className="text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="min-w-0">
+                        <p className="text-[10px] uppercase tracking-wider font-semibold text-emerald-300/90">
+                            Your Reply
+                        </p>
+                        <p className="text-[11.5px] text-neutral-100 leading-snug break-words">
+                            {submittedAnswer}
+                        </p>
+                    </div>
+                </div>
+            ) : (
+                <>
+                    <div className="space-y-1.5">
+                        {options.map((opt, idx) => {
+                            const letter = String.fromCharCode(65 + idx);
+                            const checked = selectedIds.includes(opt.id);
+                            return (
+                                <motion.button
+                                    key={opt.id || idx}
+                                    type="button"
+                                    whileTap={shouldReduceMotion ? undefined : { scale: 0.985 }}
+                                    onClick={() => handleOptionClick(opt)}
+                                    className={`w-full text-left px-3 py-2 rounded-xl border transition-all duration-150 flex items-start gap-2.5 group ${
+                                        checked
+                                            ? 'bg-teal-500/15 border-teal-400/55 text-teal-100 shadow-[0_0_16px_rgba(20,184,166,0.16)]'
+                                            : 'bg-neutral-950/75 border-neutral-800/90 hover:border-teal-500/45 hover:bg-white/[0.04] text-neutral-200'
+                                    }`}
+                                >
+                                    <span
+                                        className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5 border transition-colors ${
+                                            checked
+                                                ? 'bg-teal-500 text-neutral-950 border-teal-400'
+                                                : 'bg-white/[0.04] text-neutral-400 border-neutral-700 group-hover:border-teal-500/40 group-hover:text-teal-300'
+                                        }`}
+                                    >
+                                        {checked ? <Check size={11} /> : letter}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-[11.5px] font-semibold leading-snug text-neutral-100 group-hover:text-teal-200 transition-colors">
+                                            {opt.label}
+                                        </p>
+                                        {opt.description && (
+                                            <p className="text-[10px] text-neutral-400 leading-snug mt-0.5">
+                                                {opt.description}
+                                            </p>
+                                        )}
+                                    </div>
+                                    {!multiSelect && (
+                                        <ArrowRight
+                                            size={12}
+                                            className="text-neutral-600 group-hover:text-teal-400 shrink-0 mt-1 transition-transform group-hover:translate-x-0.5"
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                </motion.button>
+                            );
+                        })}
+                    </div>
+
+                    {allowCustomAnswer && (
+                        <form onSubmit={handleCustomSubmit} className="flex items-center gap-1.5 pt-0.5">
+                            <input
+                                type="text"
+                                value={customText}
+                                onChange={(e) => setCustomText(e.target.value)}
+                                placeholder="Or type your own answer…"
+                                aria-label="Type your custom answer"
+                                className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-neutral-950/90 border border-neutral-800 focus:border-teal-500/55 focus:outline-none text-[11px] text-neutral-100 placeholder:text-neutral-500"
+                            />
+                            <button
+                                type="submit"
+                                disabled={!customText.trim() && selectedIds.length === 0}
+                                aria-label="Send answer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-500/20 border border-teal-500/40 text-teal-200 hover:bg-teal-500/30 disabled:opacity-40 text-[11px] font-semibold transition-colors shrink-0"
+                            >
+                                <Send size={11} aria-hidden="true" />
+                                <span>{multiSelect && selectedIds.length > 0 ? `Send (${selectedIds.length})` : 'Reply'}</span>
+                            </button>
+                        </form>
+                    )}
+
+                    {multiSelect && !allowCustomAnswer && (
+                        <button
+                            type="button"
+                            disabled={selectedIds.length === 0}
+                            onClick={handleMultiSubmit}
+                            className="w-full py-1.5 rounded-xl bg-teal-500/20 border border-teal-500/40 text-teal-200 hover:bg-teal-500/30 disabled:opacity-40 text-[11px] font-semibold transition-colors"
+                        >
+                            Submit Selection ({selectedIds.length})
+                        </button>
+                    )}
+                </>
+            )}
+        </motion.div>
+    );
+}
+
+// ─── 10. Live Agentic Action Confirmation Card ───────────────────────────────
+function AgentActionWidget({
+    title,
+    description,
+    badge = 'Agentic Action',
+    section,
+    href,
+    hrefLabel,
+    download = false,
+    secondaryHref,
+    secondaryLabel,
+    copyValue,
+    onNavigateSection,
+}) {
+    const [copied, setCopied] = useState(false);
+
+    const handleCopy = () => {
+        if (!copyValue) return;
+        navigator.clipboard?.writeText(copyValue);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+    };
+
+    return (
+        <div className="my-2 rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/[0.08] via-[#0b1018] to-teal-500/[0.06] p-3 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-0.5">
+                    <span className="inline-flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                        <Wand2 size={9.5} aria-hidden="true" />
+                        {badge}
+                    </span>
+                    <p className="text-[12px] font-bold text-neutral-100 leading-snug pt-0.5">{title}</p>
+                    {description && (
+                        <p className="text-[11px] text-neutral-400 leading-relaxed">{description}</p>
+                    )}
+                </div>
+                <CheckCircle2 size={15} className="text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+            </div>
+
+            {(section || href || copyValue) && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {section && onNavigateSection && (
+                        <button
+                            type="button"
+                            onClick={() => onNavigateSection(section)}
+                            className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-200 hover:bg-teal-500/25 transition-colors"
+                        >
+                            <Compass size={11} aria-hidden="true" />
+                            Jump to #{section}
+                        </button>
+                    )}
+                    {href && (
+                        <a
+                            href={href}
+                            download={download ? 'Ishan_Chakraborty_Resume.pdf' : undefined}
+                            target={download ? undefined : '_blank'}
+                            rel={download ? undefined : 'noopener noreferrer'}
+                            className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 hover:bg-emerald-500/25 transition-colors"
+                        >
+                            {download ? <Download size={11} aria-hidden="true" /> : <ExternalLink size={11} aria-hidden="true" />}
+                            {hrefLabel || 'Open'}
+                        </a>
+                    )}
+                    {secondaryHref && (
+                        <a
+                            href={secondaryHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2.5 py-1 rounded-full bg-white/5 border border-neutral-700 text-neutral-200 hover:border-teal-500/40 transition-colors"
+                        >
+                            <Github size={11} aria-hidden="true" />
+                            {secondaryLabel || 'GitHub'}
+                        </a>
+                    )}
+                    {copyValue && (
+                        <button
+                            type="button"
+                            onClick={handleCopy}
+                            className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2.5 py-1 rounded-full bg-white/5 border border-neutral-700 text-neutral-200 hover:border-teal-500/40 transition-colors"
+                        >
+                            {copied ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                            {copied ? 'Copied' : 'Copy Again'}
+                        </button>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ─── 11. Interactive Direct Enquiry Confirmation Card (Human-in-the-Loop) ───
+function DirectEnquiryWidget({ inquiryType, subject, message: initialMessage, visitorProfile }) {
+    const [draft, setDraft] = useState(initialMessage || '');
+    const [sending, setSending] = useState(false);
+    const [status, setStatus] = useState({ type: '', text: '' });
+
+    const handleConfirmSend = async (e) => {
+        e.preventDefault();
+        if (sending || status.type === 'ok') return;
+        const name = String(visitorProfile?.name || '').trim();
+        const email = String(visitorProfile?.email || '').trim();
+        const company = String(visitorProfile?.company || '').trim();
+        if (!name || !email || !draft.trim()) {
+            setStatus({ type: 'err', text: 'Please keep a short message before sending.' });
+            return;
+        }
+        setSending(true);
+        setStatus({ type: '', text: '' });
+        try {
+            const res = await fetch('/api/contact', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name,
+                    email,
+                    company,
+                    inquiryType: inquiryType || 'Hiring / Recruiter',
+                    message: subject ? `[${subject}]\n\n${draft.trim()}` : draft.trim(),
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                setStatus({ type: 'ok', text: data.message || 'Sent directly to Ishan!' });
+            } else {
+                setStatus({ type: 'err', text: data.error || 'Could not send enquiry right now.' });
+            }
+        } catch {
+            setStatus({ type: 'err', text: 'Network error. Try the Contact tab or email directly.' });
+        } finally {
+            setSending(false);
+        }
+    };
+
+    return (
+        <form
+            onSubmit={handleConfirmSend}
+            className="my-2 rounded-2xl border border-teal-500/35 bg-gradient-to-br from-teal-500/[0.08] via-[#0b1018] to-blue-500/[0.08] p-3.5 space-y-2.5"
+        >
+            <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-200">
+                    <Mail size={10} aria-hidden="true" />
+                    Direct Enquiry Draft
+                </span>
+                <span className="text-[10px] text-neutral-400 truncate">{inquiryType}</span>
+            </div>
+
+            {subject && <p className="text-xs font-bold text-neutral-100">{subject}</p>}
+
+            {status.type === 'ok' ? (
+                <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-2.5 flex items-center gap-2 text-xs text-emerald-200">
+                    <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                    <span>{status.text}</span>
+                </div>
+            ) : (
+                <>
+                    <textarea
+                        rows={3}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        aria-label="Edit enquiry message to Ishan"
+                        className="w-full rounded-xl bg-neutral-950/90 border border-neutral-800 focus:border-teal-500/55 focus:outline-none p-2.5 text-[11.5px] text-neutral-100 leading-relaxed resize-none"
+                    />
+                    {status.type === 'err' && (
+                        <p className="text-[11px] text-rose-300 flex items-center gap-1">
+                            <AlertCircle size={12} /> {status.text}
+                        </p>
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-neutral-400 truncate">
+                            From: {visitorProfile?.name || 'Visitor'} ({visitorProfile?.email || 'Verified'})
+                        </span>
+                        <button
+                            type="submit"
+                            disabled={sending || !draft.trim()}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-cyan-500 text-neutral-950 font-bold text-[11px] hover:brightness-110 disabled:opacity-50 transition-all shrink-0"
+                        >
+                            {sending ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />}
+                            <span>{sending ? 'Sending…' : 'Confirm & Send'}</span>
+                        </button>
+                    </div>
+                </>
+            )}
+        </form>
+    );
+}
+
+// ─── 12. Dynamic FAQ Mini-Accordion Card Inside Chat ─────────────────────────
+function FaqCardsWidget({ faqs = [], onNavigateSection, onSendPrompt }) {
+    const [openIdx, setOpenIdx] = useState(0);
+    if (!faqs.length) return null;
+
+    return (
+        <div className="my-2 rounded-2xl border border-neutral-800 bg-[#0c1018]/95 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-teal-300">
+                    <HelpCircle size={11} aria-hidden="true" />
+                    Dynamic Portfolio FAQ
+                </span>
+                {onNavigateSection && (
+                    <button
+                        type="button"
+                        onClick={() => onNavigateSection('faq')}
+                        className="text-[10px] text-teal-400 hover:underline"
+                    >
+                        View all FAQs →
+                    </button>
+                )}
+            </div>
+            <div className="space-y-1.5">
+                {faqs.map((item, idx) => {
+                    const isOpen = openIdx === idx;
+                    return (
+                        <div key={item.id || idx} className="rounded-xl border border-neutral-800/90 bg-neutral-950/75 overflow-hidden">
+                            <button
+                                type="button"
+                                aria-expanded={isOpen}
+                                onClick={() => setOpenIdx(isOpen ? -1 : idx)}
+                                className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left text-[11.5px] font-semibold text-neutral-100 hover:text-teal-200 transition-colors"
+                            >
+                                <span className="leading-snug">{item.question}</span>
+                                <ChevronDown
+                                    size={13}
+                                    className={`shrink-0 text-teal-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                                />
+                            </button>
+                            {isOpen && (
+                                <div className="px-2.5 pb-2.5 pt-1 border-t border-neutral-800/70 space-y-2">
+                                    <p className="text-[11px] text-neutral-400 leading-relaxed">{item.answer}</p>
+                                    {onSendPrompt && item.aiPrompt && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onSendPrompt(item.aiPrompt)}
+                                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-300 hover:text-teal-200"
+                                        >
+                                            <Sparkles size={10} /> Deep-dive with AI →
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+export function ChatWidgetRenderer({ widget, onSendPrompt, onSwitchToContact, onNavigateSection, visitorProfile }) {
     if (!widget || !widget.type) return null;
 
     switch (widget.type) {
@@ -642,6 +1097,14 @@ export function ChatWidgetRenderer({ widget, onSendPrompt, onSwitchToContact }) 
             return <ContactCardWidget {...widget} onSwitchToContact={onSwitchToContact} />;
         case 'tour_card':
             return <TourCardWidget {...widget} onSendPrompt={onSendPrompt} />;
+        case 'clarifying_question':
+            return <ClarifyingQuestionWidget {...widget} onSendPrompt={onSendPrompt} />;
+        case 'agent_action_card':
+            return <AgentActionWidget {...widget} onNavigateSection={onNavigateSection} />;
+        case 'direct_enquiry_card':
+            return <DirectEnquiryWidget {...widget} visitorProfile={visitorProfile} />;
+        case 'faq_cards':
+            return <FaqCardsWidget {...widget} onNavigateSection={onNavigateSection} onSendPrompt={onSendPrompt} />;
         default:
             return null;
     }

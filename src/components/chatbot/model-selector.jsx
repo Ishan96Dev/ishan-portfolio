@@ -2,20 +2,29 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Check, ChevronDown, Cpu, Layers, Mic, Search, Sparkles, Type, Volume2, Zap } from 'lucide-react';
+import {
+    BrainCircuit,
+    Check,
+    ChevronDown,
+    Cpu,
+    Layers,
+    Search,
+    Sparkles,
+    Type,
+    Wand2,
+} from 'lucide-react';
 import { CHAT_MODELS, getChatModelMeta } from '@/lib/chat-models';
 
 const FILTER_TABS = [
     { id: 'all', label: 'All' },
+    { id: 'reasoning', label: 'Reasoning', icon: BrainCircuit },
     { id: 'multimodal', label: 'Multimodal', icon: Layers },
     { id: 'text', label: 'Text', icon: Type },
-    { id: 'instant', label: 'Fast', icon: Zap },
 ];
 
 /**
  * Modern categorized & searchable AI Model Selector for Ishan AI Chatbot.
- * Lists all 13 Multimodal, Omni (Audio/Vision/Text), Text, and Translation
- * models plus built-in 13-language STT Mic & TTS Read-Aloud voice capabilities.
+ * Strictly lists live, verified Reasoning, Multimodal, and Text/Code agentic models.
  */
 export function ChatModelSelector({ value, onChange, disabled = false }) {
     const [open, setOpen] = useState(false);
@@ -47,11 +56,15 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
     const filteredModels = useMemo(() => {
         const q = search.trim().toLowerCase();
         return CHAT_MODELS.filter((m) => {
+            if (filter === 'reasoning' && !m.isReasoning) return false;
             if (filter === 'multimodal' && m.category !== 'multimodal') return false;
             if (filter === 'text' && m.category !== 'text') return false;
-            if (filter === 'instant' && m.tier !== 'instant') return false;
             if (!q) return true;
-            return `${m.label} ${m.modality} ${m.badge} ${m.description}`
+            const keywords = [
+                m.isReasoning ? 'reasoning thinking thought' : '',
+                m.isAgentic ? 'agentic tools actions' : '',
+            ].join(' ');
+            return `${m.label} ${m.modality} ${m.badge} ${m.description} ${keywords}`
                 .toLowerCase()
                 .includes(q);
         });
@@ -60,9 +73,9 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
     const counts = useMemo(
         () => ({
             all: CHAT_MODELS.length,
+            reasoning: CHAT_MODELS.filter((m) => m.isReasoning).length,
             multimodal: CHAT_MODELS.filter((m) => m.category === 'multimodal').length,
             text: CHAT_MODELS.filter((m) => m.category === 'text').length,
-            instant: CHAT_MODELS.filter((m) => m.tier === 'instant').length,
         }),
         []
     );
@@ -86,13 +99,21 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                     });
                 }}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-50 ${
-                    open
-                        ? 'bg-teal-500/25 border-teal-400/60 text-teal-200 shadow-[0_0_12px_rgba(20,184,166,0.28)]'
-                        : 'bg-teal-500/15 border-teal-500/35 text-teal-300 hover:bg-teal-500/25 hover:border-teal-400/50'
+                    active.isReasoning
+                        ? open
+                            ? 'bg-purple-500/25 border-purple-400/60 text-purple-100 shadow-[0_0_12px_rgba(168,85,247,0.3)]'
+                            : 'bg-purple-500/15 border-purple-400/40 text-purple-200 hover:bg-purple-500/25 hover:border-purple-400/55'
+                        : open
+                            ? 'bg-teal-500/25 border-teal-400/60 text-teal-200 shadow-[0_0_12px_rgba(20,184,166,0.28)]'
+                            : 'bg-teal-500/15 border-teal-500/35 text-teal-300 hover:bg-teal-500/25 hover:border-teal-400/50'
                 }`}
             >
-                <Cpu size={10} className="shrink-0" aria-hidden="true" />
-                <span className="max-w-[82px] truncate">{active.shortLabel}</span>
+                {active.isReasoning ? (
+                    <BrainCircuit size={10} className="shrink-0 text-purple-300" aria-hidden="true" />
+                ) : (
+                    <Cpu size={10} className="shrink-0" aria-hidden="true" />
+                )}
+                <span className="max-w-[92px] truncate">{active.shortLabel}</span>
                 <ChevronDown
                     size={10}
                     aria-hidden="true"
@@ -107,7 +128,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.97 }}
                         transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.7 }}
-                        className="absolute top-full -left-16 sm:-left-14 mt-2 z-[170] w-[308px] sm:w-[330px] max-w-[calc(100vw-2rem)] rounded-2xl border border-neutral-700/90 bg-[#0b0f17]/98 backdrop-blur-xl p-2 shadow-[0_24px_64px_rgba(0,0,0,0.94)] ring-1 ring-teal-500/20 space-y-2"
+                        className="absolute top-full -left-16 sm:-left-14 mt-2 z-[170] w-[314px] sm:w-[338px] max-w-[calc(100vw-2rem)] rounded-2xl border border-neutral-700/90 bg-[#0b0f17]/98 backdrop-blur-xl p-2 shadow-[0_24px_64px_rgba(0,0,0,0.94)] ring-1 ring-teal-500/20 space-y-2"
                     >
                         {/* Header */}
                         <div className="px-1.5 pt-0.5 flex items-center justify-between gap-2">
@@ -115,8 +136,8 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                 <Sparkles size={10} className="text-teal-400" aria-hidden="true" />
                                 AI Models ({CHAT_MODELS.length})
                             </span>
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
-                                Multimodal &amp; Text
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-200 border border-purple-500/30">
+                                Reasoning · Agentic
                             </span>
                         </div>
 
@@ -131,16 +152,18 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                 type="search"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search models (Kimi, Qwen, Nemotron…)"
+                                placeholder="Search models (Reasoning, Inkling, Laguna…)"
                                 aria-label="Search AI models"
                                 className="w-full pl-7 pr-2.5 py-1.5 rounded-xl bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                             />
                         </div>
 
-                        {/* Modality Filter Pills */}
-                        <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="Filter models by modality">
+                        {/* Category & Reasoning Filter Pills */}
+                        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Filter AI models">
                             {FILTER_TABS.map((tab) => {
                                 const isTabActive = filter === tab.id;
+                                const isReasoningTab = tab.id === 'reasoning';
+                                const Icon = tab.icon;
                                 return (
                                     <button
                                         key={tab.id}
@@ -148,13 +171,24 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                         role="tab"
                                         aria-selected={isTabActive}
                                         onClick={() => setFilter(tab.id)}
-                                        className={`px-1.5 py-1 rounded-lg text-[10px] font-semibold transition-all border text-center truncate ${
+                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold transition-all border ${
                                             isTabActive
-                                                ? 'bg-teal-500/20 border-teal-500/45 text-teal-200'
-                                                : 'bg-neutral-950/70 border-neutral-800 text-neutral-400 hover:text-neutral-200'
+                                                ? isReasoningTab
+                                                    ? 'bg-gradient-to-r from-purple-500/25 to-fuchsia-500/20 border-purple-400/50 text-purple-100 shadow-[0_0_10px_rgba(168,85,247,0.22)]'
+                                                    : 'bg-teal-500/20 border-teal-500/45 text-teal-200'
+                                                : 'bg-neutral-950/70 border-neutral-800 text-neutral-400 hover:text-neutral-200 hover:border-neutral-700'
                                         }`}
                                     >
-                                        {tab.label} ({counts[tab.id]})
+                                        {Icon && (
+                                            <Icon
+                                                size={9.5}
+                                                className={isReasoningTab ? 'text-purple-300' : 'text-teal-300'}
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                        <span>
+                                            {tab.label} ({counts[tab.id]})
+                                        </span>
                                     </button>
                                 );
                             })}
@@ -174,7 +208,6 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                             ) : (
                                 filteredModels.map((m) => {
                                     const selected = m.id === active.id;
-                                    const isInstant = m.tier === 'instant';
                                     return (
                                         <button
                                             key={m.id}
@@ -187,17 +220,17 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                             }}
                                             className={`w-full flex items-start justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition-all duration-150 ${
                                                 selected
-                                                    ? 'bg-gradient-to-r from-teal-500/20 to-cyan-500/10 border border-teal-500/45 text-teal-100'
+                                                    ? m.isReasoning
+                                                        ? 'bg-gradient-to-r from-purple-500/20 to-teal-500/10 border border-purple-400/45 text-purple-100'
+                                                        : 'bg-gradient-to-r from-teal-500/20 to-cyan-500/10 border border-teal-500/45 text-teal-100'
                                                     : 'border border-transparent hover:border-white/[0.06] text-neutral-300 hover:bg-white/[0.05] hover:text-white'
                                             }`}
                                         >
                                             <div className="min-w-0 space-y-0.5 flex-1">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                     <span
-                                                        title={isInstant ? 'Fast low-latency response' : 'Extended capacity model'}
-                                                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                            isInstant ? 'bg-emerald-400' : 'bg-amber-400/80'
-                                                        }`}
+                                                        title="Verified live low-latency model"
+                                                        className="w-1.5 h-1.5 rounded-full shrink-0 bg-emerald-400"
                                                         aria-hidden="true"
                                                     />
                                                     <span className="text-[11.5px] font-semibold leading-tight truncate">
@@ -205,11 +238,23 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                                                    {m.isReasoning && (
+                                                        <span className="inline-flex items-center gap-0.5 text-[8.5px] px-1.5 py-0.5 rounded font-semibold uppercase bg-gradient-to-r from-purple-500/25 to-fuchsia-500/20 text-purple-200 border border-purple-400/35">
+                                                            <BrainCircuit size={8.5} aria-hidden="true" />
+                                                            Reasoning
+                                                        </span>
+                                                    )}
+                                                    {m.isAgentic && (
+                                                        <span className="inline-flex items-center gap-0.5 text-[8.5px] px-1.5 py-0.5 rounded font-semibold uppercase bg-emerald-500/15 text-emerald-200 border border-emerald-500/30">
+                                                            <Wand2 size={8} aria-hidden="true" />
+                                                            Agentic
+                                                        </span>
+                                                    )}
                                                     <span
                                                         className={`text-[8.5px] px-1.5 py-0.5 rounded font-semibold uppercase ${
                                                             m.category === 'multimodal'
-                                                                ? 'bg-purple-500/20 text-purple-200 border border-purple-500/30'
-                                                                : 'bg-blue-500/20 text-blue-200 border border-blue-500/30'
+                                                                ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-500/30'
+                                                                : 'bg-blue-500/15 text-blue-200 border border-blue-500/30'
                                                         }`}
                                                     >
                                                         {m.modality}
@@ -223,7 +268,11 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                                 </p>
                                             </div>
                                             {selected && (
-                                                <Check size={13} className="text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                                <Check
+                                                    size={13}
+                                                    className={`shrink-0 mt-0.5 ${m.isReasoning ? 'text-purple-300' : 'text-teal-400'}`}
+                                                    aria-hidden="true"
+                                                />
                                             )}
                                         </button>
                                     );
@@ -231,24 +280,15 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                             )}
                         </div>
 
-                        {/* Voice STT & TTS Capability Footer */}
+                        {/* Agentic & Live Status Footer */}
                         <div className="pt-1.5 border-t border-neutral-800/90 px-1 flex items-center justify-between gap-2 text-[9.5px] text-neutral-400">
                             <span className="inline-flex items-center gap-1">
-                                <Mic size={10} className="text-teal-400 shrink-0" aria-hidden="true" />
-                                <span>STT Mic</span>
-                                <span className="text-neutral-600">·</span>
-                                <Volume2 size={10} className="text-cyan-400 shrink-0" aria-hidden="true" />
-                                <span>TTS Voice (13 Langs)</span>
+                                <Wand2 size={10} className="text-teal-400 shrink-0" aria-hidden="true" />
+                                <span>Agentic UI &amp; Tool Actions</span>
                             </span>
-                            <span className="inline-flex items-center gap-1.5 shrink-0">
-                                <span className="inline-flex items-center gap-1 text-emerald-300/90">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                    Fast
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-amber-300/90">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400/80" />
-                                    Extended
-                                </span>
+                            <span className="inline-flex items-center gap-1 text-emerald-300/90 shrink-0">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                All Live · Strictly Selected
                             </span>
                         </div>
                     </motion.div>

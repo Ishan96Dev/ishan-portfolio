@@ -7,6 +7,7 @@ import { ProjectsSection } from '@/components/projects-section';
 import { GitHubActivitySection } from '@/components/github-activity-section';
 import { ArchitectureSection } from '@/components/architecture-section';
 import { CurrentlyExploringSection } from '@/components/currently-exploring-section';
+import { FaqSection } from '@/components/faq-section';
 import { ContactSection } from '@/components/contact-section';
 import { Footer } from '@/components/ui/footer';
 import { IshanChatbot } from '@/components/chatbot/ishan-chatbot';
@@ -31,6 +32,7 @@ export default function Home() {
                 <GitHubActivitySection />
                 <ArchitectureSection />
                 <CurrentlyExploringSection />
+                <FaqSection />
                 <ContactSection />
             </main>
             <Footer />

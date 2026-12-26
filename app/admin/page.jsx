@@ -230,6 +230,11 @@ function ConversationTurns({ conversation, copyText, copiedId, onDelete }) {
                                             {t.model}
                                         </span>
                                     )}
+                                    {t.requestedModel && t.requestedModel !== t.model && (
+                                        <span className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 font-mono text-[10px] text-amber-300">
+                                            requested: {t.requestedModel}
+                                        </span>
+                                    )}
                                     {t.usage && (
                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-500/10 border border-purple-500/25 font-mono text-[10.5px] text-purple-300">
                                             <Cpu size={10} />

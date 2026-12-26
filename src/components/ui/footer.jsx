@@ -62,6 +62,11 @@ export function Footer() {
                                 </Link>
                             </li>
                             <li>
+                                <Link href="/#faq" className="hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded">
+                                    {t('navFaq')}
+                                </Link>
+                            </li>
+                            <li>
                                 <Link href="/#contact" className="hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded">
                                     {t('navContact')}
                                 </Link>

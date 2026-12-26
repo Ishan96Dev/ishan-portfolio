@@ -56,6 +56,7 @@ import { ChatModelSelector } from './model-selector';
 import { ChatbotMessageSkeleton, ChatbotPromptsSkeleton } from '@/components/ui/skeleton';
 import { DEFAULT_CHAT_MODEL, getChatModelMeta, normalizeChatModel } from '@/lib/chat-models';
 import { useSitePreferences } from '@/context/site-preferences-context';
+import { showAppToast } from '@/components/ui/toast-provider';
 
 const THREADS_STORAGE_ID = 'ishan_ai_messenger_threads_v1';
 const VISITOR_STORAGE_ID = 'ishan_ai_visitor_id_v1';
@@ -144,6 +145,14 @@ const SECTION_PROMPTS = {
             'How can I contact or hire Ishan?',
         ],
     },
+    faq: {
+        greeting: 'Browsing FAQs? Ask me anything deeper or tell me to filter Skills, Projects, or Language!',
+        prompts: [
+            'Search FAQs about MDash & VAPT security',
+            'Filter Skills to AI/ML & RAG on this page',
+            'Draft a direct hiring enquiry to Ishan',
+        ],
+    },
     contact: {
         greeting: 'Ready to connect? Use my Contact tab or grab Ishan’s Resume PDF in one click!',
         prompts: [
@@ -162,7 +171,8 @@ const SLASH_COMMANDS = [
     { cmd: '/skills', desc: 'Inspect Ishan’s technical skills matrix', prompt: 'Show Ishan’s complete technical skills matrix.' },
     { cmd: '/github', desc: 'Fetch live GitHub repos & stats', prompt: 'Fetch Ishan’s live GitHub activity and latest repositories.' },
     { cmd: '/tour', desc: 'Start an interactive Guided Portfolio Tour', prompt: 'Start a guided portfolio tour starting with Ishan’s experience section.' },
-    { cmd: '/resume', desc: 'Download Resume PDF & contact links', prompt: 'Share Ishan’s Resume PDF and contact links.' },
+    { cmd: '/faq', desc: 'Search & expand Dynamic Portfolio FAQs', prompt: 'Search Ishan’s Dynamic FAQ for MSE, AI/ML, and hiring availability and expand it on the page.' },
+    { cmd: '/resume', desc: 'Download Resume PDF & contact links', prompt: 'Trigger Ishan’s Resume PDF download and share his contact links.' },
     { cmd: '/contact', desc: 'Switch to the direct Contact tab', localAction: 'contact' },
     { cmd: '/clear', desc: 'Start a fresh chat conversation', localAction: 'new_thread' },
 ];
@@ -227,6 +237,11 @@ const TOOL_DONE_LABEL_FALLBACKS = {
     get_live_github_activity: 'Fetched live GitHub activity',
     navigate_to_section: 'Navigated portfolio section',
     get_resume_and_contact: 'Prepared resume & contact card',
+    ask_clarifying_question: 'Asked clarifying question',
+    control_portfolio_ui: 'Executed live portfolio UI action',
+    execute_recruiter_action: 'Completed recruiter action',
+    draft_direct_enquiry: 'Prepared direct enquiry card',
+    search_faq: 'Searched dynamic portfolio FAQ',
 };
 
 function toCompletedToolLabel(name, label, doneLabel) {
@@ -301,6 +316,7 @@ export function IshanChatbot() {
     // Chat state
     const [mode, setMode] = useState('overview');
     const [selectedModel, setSelectedModel] = useState(DEFAULT_CHAT_MODEL);
+    const selectedModelRef = useRef(DEFAULT_CHAT_MODEL);
     const [threads, setThreads] = useState(() => [createEmptyThread()]);
     const [activeThreadId, setActiveThreadId] = useState('');
     const [showThreadsDrawer, setShowThreadsDrawer] = useState(false);
@@ -363,7 +379,9 @@ export function IshanChatbot() {
 
             const savedModel = window.localStorage.getItem('ishan_ai_selected_model_v1');
             if (savedModel) {
-                setSelectedModel(normalizeChatModel(savedModel));
+                const normalized = normalizeChatModel(savedModel);
+                selectedModelRef.current = normalized;
+                setSelectedModel(normalized);
             }
 
             const rawProfile = window.localStorage.getItem(PROFILE_STORAGE_ID);
@@ -492,9 +510,10 @@ export function IshanChatbot() {
         };
     }, []);
 
-    // 4b. Auto-generate contextual AI quick prompts per section, mode & language (cached, zero flicker)
+    // 4b. Auto-generate contextual AI quick prompts per section, mode, language & selected model (cached, zero flicker)
     const fetchAiQuickPrompts = useCallback(
         async (sectionId, activeMode, activeLang = lang, forceRefresh = false) => {
+            const activeModel = selectedModelRef.current || selectedModel;
             const key = `${sectionId}:${activeMode}:${activeLang}`;
             if (!forceRefresh && aiPromptsByKey[key]) return;
 
@@ -511,6 +530,8 @@ export function IshanChatbot() {
                         section: sectionId,
                         mode: activeMode,
                         language: activeLang,
+                        model: activeModel,
+                        visitorProfile,
                         forceRefresh,
                     }),
                     signal: ctrl.signal,
@@ -532,7 +553,7 @@ export function IshanChatbot() {
                 }
             }
         },
-        [aiPromptsByKey, lang]
+        [aiPromptsByKey, lang, selectedModel, visitorProfile]
     );
 
     useEffect(() => {
@@ -733,8 +754,65 @@ export function IshanChatbot() {
         const el = document.getElementById(sectionId);
         if (el) {
             el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el.classList.add('ring-2', 'ring-teal-400/60', 'ring-inset');
+            setTimeout(() => {
+                el.classList.remove('ring-2', 'ring-teal-400/60', 'ring-inset');
+            }, 1800);
         }
     }, []);
+
+    const executeAgentBrowserAction = useCallback(
+        (action) => {
+            if (!action || typeof window === 'undefined') return;
+            if (action.type === 'navigate' && action.section) {
+                handleNavigateSection(action.section);
+                return;
+            }
+            if (action.type === 'agent_ui') {
+                if (action.action === 'scroll_highlight' && action.section) {
+                    handleNavigateSection(action.section);
+                    return;
+                }
+                window.dispatchEvent(new CustomEvent('ishan-agent-action', { detail: action }));
+                return;
+            }
+            if (action.type === 'agent_recruiter') {
+                if (action.action === 'download_resume') {
+                    const a = document.createElement('a');
+                    a.href = action.url || '/Ishan_Chakraborty_Resume.pdf';
+                    a.download = 'Ishan_Chakraborty_Resume.pdf';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    showAppToast({
+                        title: 'Downloading Resume PDF',
+                        description: 'Ishan_Chakraborty_Resume.pdf',
+                        tone: 'emerald',
+                    });
+                } else if (action.action === 'copy_contact' && action.value) {
+                    navigator.clipboard?.writeText(action.value).catch(() => {});
+                    showAppToast({
+                        title: `Copied ${action.label || 'Contact'}`,
+                        description: action.value,
+                        tone: 'teal',
+                    });
+                } else if (action.action === 'open_contact_form') {
+                    setContactForm((prev) => ({
+                        ...prev,
+                        inquiryType: action.inquiryType || prev.inquiryType,
+                        message: action.prefillMessage || prev.message,
+                    }));
+                    setActiveTab('contact');
+                    showAppToast({
+                        title: 'Contact Form Pre-filled',
+                        description: 'Review and click Send Message anytime.',
+                        tone: 'teal',
+                    });
+                }
+            }
+        },
+        [handleNavigateSection]
+    );
 
     // Record 👍/👎 feedback to backend /api/chat/feedback
     const submitFeedback = async (msg, msgIdx, rating, customComment = '') => {
@@ -827,6 +905,7 @@ export function IshanChatbot() {
                 );
             }
 
+            const activeModelToSend = selectedModelRef.current || selectedModel;
             const userMsg = {
                 id: `u_${Date.now()}`,
                 role: 'user',
@@ -839,7 +918,9 @@ export function IshanChatbot() {
                 role: 'assistant',
                 content: '',
                 thinking: '',
-                model: selectedModel,
+                model: activeModelToSend,
+                requestedModel: activeModelToSend,
+                isFallback: false,
                 tools: [],
                 widgets: [],
                 ts: Date.now(),
@@ -920,7 +1001,7 @@ export function IshanChatbot() {
                         mode,
                         activeSection,
                         language: lang,
-                        model: selectedModel,
+                        model: activeModelToSend,
                         sessionId: activeThreadId,
                         visitorId,
                         visitId: getVisitSessionId(),
@@ -989,7 +1070,14 @@ export function IshanChatbot() {
                                 updateActiveThread((t) => ({
                                     ...t,
                                     messages: t.messages.map((m) =>
-                                        m.id === assistantId ? { ...m, model: ev.model } : m
+                                        m.id === assistantId
+                                            ? {
+                                                  ...m,
+                                                  model: ev.model,
+                                                  requestedModel: ev.requestedModel || m.requestedModel || ev.model,
+                                                  isFallback: Boolean(ev.isFallback),
+                                              }
+                                            : m
                                     ),
                                 }));
                             }
@@ -1035,9 +1123,7 @@ export function IshanChatbot() {
                                 }),
                             }));
                         } else if (ev.type === 'action') {
-                            if (ev.action?.type === 'navigate' && ev.action.section) {
-                                handleNavigateSection(ev.action.section);
-                            }
+                            executeAgentBrowserAction(ev.action);
                         } else if (ev.type === 'token') {
                             setStatusNote('');
                             queueStreamDelta('token', ev.delta || '');
@@ -1089,9 +1175,23 @@ export function IshanChatbot() {
             visitorId,
             visitorProfile,
             updateActiveThread,
-            handleNavigateSection,
+            executeAgentBrowserAction,
         ]
     );
+
+    // Allow portfolio components (e.g., Dynamic FAQ "Ask Ishan AI" buttons) to trigger chat seamlessly
+    useEffect(() => {
+        const onAskAi = (event) => {
+            const prompt = String(event?.detail?.prompt || '').trim();
+            if (!prompt) return;
+            setIsOpen(true);
+            setShowGreeting(false);
+            setActiveTab('chat');
+            sendMessage(prompt);
+        };
+        window.addEventListener('ishan-ask-ai', onAskAi);
+        return () => window.removeEventListener('ishan-ask-ai', onAskAi);
+    }, [sendMessage]);
 
     const handleStop = () => {
         abortRef.current?.abort();
@@ -1448,6 +1548,7 @@ export function IshanChatbot() {
                                             disabled={isStreaming}
                                             onChange={(nextModel) => {
                                                 const clean = normalizeChatModel(nextModel);
+                                                selectedModelRef.current = clean;
                                                 setSelectedModel(clean);
                                                 try {
                                                     window.localStorage.setItem('ishan_ai_selected_model_v1', clean);
@@ -2176,6 +2277,8 @@ export function IshanChatbot() {
                                                                             <ChatWidgetRenderer
                                                                                 key={`${msg.id}-w-${wi}`}
                                                                                 widget={w}
+                                                                                visitorProfile={visitorProfile}
+                                                                                onNavigateSection={handleNavigateSection}
                                                                                 onSendPrompt={(p) => sendMessage(p)}
                                                                                 onSwitchToContact={() => setActiveTab('contact')}
                                                                             />
@@ -2244,14 +2347,28 @@ export function IshanChatbot() {
                                                                             </div>
 
                                                                             <div className="flex items-center gap-1.5">
-                                                                                {msg.model && (
-                                                                                    <span
-                                                                                        title={getChatModelMeta(msg.model).label}
-                                                                                        className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-white/[0.04] border border-neutral-800 text-neutral-400"
-                                                                                    >
-                                                                                        {getChatModelMeta(msg.model).shortLabel}
-                                                                                    </span>
-                                                                                )}
+                                                                                {msg.model && (() => {
+                                                                                    const meta = getChatModelMeta(msg.model);
+                                                                                    return (
+                                                                                        <span
+                                                                                            title={
+                                                                                                msg.isFallback && msg.requestedModel && msg.requestedModel !== msg.model
+                                                                                                    ? `Requested ${getChatModelMeta(msg.requestedModel).label} — answered by ${meta.label}`
+                                                                                                    : meta.label
+                                                                                            }
+                                                                                            className={`inline-flex items-center gap-1 text-[9.5px] font-mono px-1.5 py-0.5 rounded border ${
+                                                                                                msg.isFallback
+                                                                                                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                                                                                                    : meta.isReasoning
+                                                                                                        ? 'bg-purple-500/12 border-purple-500/30 text-purple-200'
+                                                                                                        : 'bg-white/[0.04] border-neutral-800 text-neutral-400'
+                                                                                            }`}
+                                                                                        >
+                                                                                            {meta.isReasoning && <BrainCircuit size={9} className="text-purple-300 shrink-0" />}
+                                                                                            {meta.shortLabel}
+                                                                                        </span>
+                                                                                    );
+                                                                                })()}
                                                                                 {fbState?.saved && (
                                                                                     <span className="text-[10px] text-emerald-400 font-medium">
                                                                                         Saved ✓

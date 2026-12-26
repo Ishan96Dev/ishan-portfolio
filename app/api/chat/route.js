@@ -17,19 +17,17 @@ import {
 import { extractVisitorMeta, recordChatTurn } from '@/lib/chat-store';
 import { resolveNetworkIntel } from '@/lib/network-intel';
 import { hasNativeScript, getLanguageMeta } from '@/lib/languages';
-import { DEFAULT_CHAT_MODEL, FAST_CHAT_MODEL, getChatModelMeta } from '@/lib/chat-models';
+import { DEFAULT_CHAT_MODEL, getApiModelId, getChatModelMeta } from '@/lib/chat-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const DEFAULT_MODEL = DEFAULT_CHAT_MODEL;
-const FALLBACK_MODEL = FAST_CHAT_MODEL;
 const MAX_BODY_BYTES = 32 * 1024;
-const MAX_TOOL_ROUNDS = 3;
-const PRIMARY_CONNECT_TIMEOUT_MS = 12000;
-const PREVIEW_CONNECT_TIMEOUT_MS = 7500;
-const STREAM_TOTAL_TIMEOUT_MS = 38000;
+const MAX_TOOL_ROUNDS = 4;
+const CONNECT_TIMEOUT_MS = 22000;
+const STREAM_TOTAL_TIMEOUT_MS = 45000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function sseFrame(obj) {
@@ -67,9 +65,10 @@ async function callNvidiaStream({
     }
 
     try {
+        const upstreamModel = getApiModelId(model);
         const payload = {
-            model,
-            max_tokens: !disableThinking && !isMultilingual ? 2600 : isMultilingual ? 2400 : 1792,
+            model: upstreamModel,
+            max_tokens: !disableThinking ? 2800 : isMultilingual ? 2400 : 1792,
             stream: true,
             stream_options: { include_usage: true },
             temperature: isMultilingual ? 0.35 : 0.45,
@@ -79,7 +78,7 @@ async function callNvidiaStream({
             messages,
         };
 
-        if (disableThinking && model.startsWith('nvidia/')) {
+        if (disableThinking && upstreamModel.startsWith('nvidia/')) {
             payload.chat_template_kwargs = { enable_thinking: false };
         }
 
@@ -88,32 +87,49 @@ async function callNvidiaStream({
             payload.tool_choice = 'auto';
         }
 
-        let res = await fetch(NVIDIA_URL, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-                Accept: 'text/event-stream',
-            },
-            body: JSON.stringify(payload),
-            signal: controller.signal,
-        });
+        const postStream = () =>
+            fetch(NVIDIA_URL, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    'Content-Type': 'application/json',
+                    Accept: 'text/event-stream',
+                },
+                body: JSON.stringify(payload),
+                signal: controller.signal,
+            });
 
-        // Graceful compatibility retry if a specific NIM model rejects stream_options
+        let res = await postStream();
+
+        // Retry up to 3 times on transient upstream 502/503/504/429 blips (e.g. safety screening warmup)
+        // Strictly honors the user's selected model — NEVER switches to a different model.
+        const retryDelays = [350, 800, 1500];
+        for (let retry = 0; retry < retryDelays.length && !res.ok && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429); retry++) {
+            await res.text().catch(() => '');
+            await new Promise((r) => setTimeout(r, retryDelays[retry]));
+            res = await postStream();
+        }
+
+        // Graceful compatibility retry if a specific model rejects optional parameters (stream_options / penalties / tools)
         if (res.status === 400) {
             const firstErr = await res.text().catch(() => '');
-            if (/stream_options/i.test(firstErr)) {
+            let stripped = false;
+            if (/stream_options/i.test(firstErr) && payload.stream_options) {
                 delete payload.stream_options;
-                res = await fetch(NVIDIA_URL, {
-                    method: 'POST',
-                    headers: {
-                        Authorization: `Bearer ${apiKey}`,
-                        'Content-Type': 'application/json',
-                        Accept: 'text/event-stream',
-                    },
-                    body: JSON.stringify(payload),
-                    signal: controller.signal,
-                });
+                stripped = true;
+            }
+            if (/frequency_penalty|presence_penalty/i.test(firstErr)) {
+                delete payload.frequency_penalty;
+                delete payload.presence_penalty;
+                stripped = true;
+            }
+            if (/tool|function/i.test(firstErr) && payload.tools) {
+                delete payload.tools;
+                delete payload.tool_choice;
+                stripped = true;
+            }
+            if (stripped) {
+                res = await postStream();
             } else {
                 clearTimeout(connectTimer);
                 connectTimer = null;
@@ -428,6 +444,8 @@ export async function POST(request) {
                 remainingMinute: limit.remainingMinute,
                 remainingDay: limit.remainingDay,
                 model: initialModel,
+                requestedModel: initialModel,
+                isFallback: false,
             });
 
             const usedTools = [];
@@ -452,72 +470,30 @@ export async function POST(request) {
                         ...userMessages,
                     ];
 
-                    let activeModel = initialModel;
+                    const activeModel = initialModel;
+                    const activeMeta = getChatModelMeta(activeModel);
                     let completed = false;
                     const isMultilingual = effectiveLanguage !== 'en';
-                    // Pick an automatic backup distinct from the requested model
-                    const backupModel = activeModel === DEFAULT_MODEL ? FALLBACK_MODEL : DEFAULT_MODEL;
 
                     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
                         if (round > 0 && loggedReasoning.length > 0 && !loggedReasoning.endsWith('\n')) {
                             emit({ type: 'thinking', delta: '\n\n' });
                         }
-                        const activeMeta = getChatModelMeta(activeModel);
-                        // Instant streaming on fast/flagship models; visible reasoning strictly on reasoning models
-                        const shouldDisableThinking = isMultilingual || !activeMeta.enableThinking;
+                        // Honor Reasoning models with visible Thought Process; keep Instant models thinking-free for speed
+                        const shouldDisableThinking = !activeMeta.enableThinking;
                         const modelAllowsTools = activeMeta.supportsTools !== false;
-                        const roundTimeout =
-                            round === 0 && backupModel && activeModel !== backupModel
-                                ? activeMeta.tier === 'preview'
-                                    ? PREVIEW_CONNECT_TIMEOUT_MS
-                                    : PRIMARY_CONNECT_TIMEOUT_MS
-                                : STREAM_TOTAL_TIMEOUT_MS;
-                        let result;
-                        try {
-                            result = await callNvidiaStream({
-                                apiKey,
-                                model: activeModel,
-                                messages: conversation,
-                                useTools: modelAllowsTools && round < MAX_TOOL_ROUNDS,
-                                emit,
-                                signal: request.signal,
-                                isMultilingual,
-                                disableThinking: shouldDisableThinking,
-                                connectTimeoutMs: roundTimeout,
-                            });
-                        } catch (err) {
-                            // Fail over transparently if an NVIDIA Free Preview queue is temporarily busy/sleeping
-                            if (round === 0 && backupModel && activeModel !== backupModel && !request.signal?.aborted) {
-                                const prevLabel = activeMeta.shortLabel;
-                                activeModel = backupModel;
-                                finalModelUsed = backupModel;
-                                usedFallbackModel = true;
-                                const backupMeta = getChatModelMeta(activeModel);
-                                emit({
-                                    type: 'meta',
-                                    remainingMinute: limit.remainingMinute,
-                                    remainingDay: limit.remainingDay,
-                                    model: activeModel,
-                                });
-                                emit({
-                                    type: 'status',
-                                    text: `${prevLabel} is currently busy — switched to ${backupMeta.shortLabel}…`,
-                                });
-                                result = await callNvidiaStream({
-                                    apiKey,
-                                    model: activeModel,
-                                    messages: conversation,
-                                    useTools: true,
-                                    emit,
-                                    signal: request.signal,
-                                    isMultilingual,
-                                    disableThinking: isMultilingual || !backupMeta.enableThinking,
-                                    connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
-                                });
-                            } else {
-                                throw err;
-                            }
-                        }
+                        // Strictly run ONLY the user's selected model (never silently switch models)
+                        const result = await callNvidiaStream({
+                            apiKey,
+                            model: activeModel,
+                            messages: conversation,
+                            useTools: modelAllowsTools && round < MAX_TOOL_ROUNDS,
+                            emit,
+                            signal: request.signal,
+                            isMultilingual,
+                            disableThinking: shouldDisableThinking,
+                            connectTimeoutMs: CONNECT_TIMEOUT_MS,
+                        });
 
                         if (result?.usage) {
                             aggUsage.promptTokens += result.usage.promptTokens || 0;
@@ -559,7 +535,7 @@ export async function POST(request) {
                                 emit({ type: 'token', delta: '\n\n' });
                                 const rewrite = await callNvidiaStream({
                                     apiKey,
-                                    model: DEFAULT_MODEL,
+                                    model: activeModel,
                                     messages: [
                                         {
                                             role: 'system',
@@ -678,6 +654,7 @@ export async function POST(request) {
                     mode,
                     activeSection,
                     model: finalModelUsed,
+                    requestedModel: initialModel,
                     isFallback: usedFallbackModel,
                     aiStatus,
                     usage: finalUsage,

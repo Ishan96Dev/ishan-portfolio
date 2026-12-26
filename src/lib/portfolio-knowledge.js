@@ -447,7 +447,8 @@ export const PORTFOLIO_SECTIONS = {
     github: { id: 'github', label: 'GitHub Activity', summary: 'Live GitHub stats, contribution heatmap, language breakdown, and recent repositories.' },
     architecture: { id: 'architecture', label: 'Engineering Architecture', summary: 'Interactive zoomable diagrams for RAG, Backend, CI/CD, and AI Agent architectures.' },
     exploring: { id: 'exploring', label: 'Currently Exploring', summary: 'Active research in AI Agents, MCP, Browser Agents, Linux RHEL/Ubuntu, Rust, and emerging AI concepts.' },
+    faq: { id: 'faq', label: 'Dynamic FAQ', summary: 'Searchable, data-driven FAQs covering MSE FinTech, MDash, AI/ML & RAG stack, live apps, VAPT security, and hiring.' },
     contact: { id: 'contact', label: 'Contact', summary: 'Direct contact form, email addresses, phone, and Mumbai location.' },
 };
 
-export const TOUR_ORDER = ['hero', 'experience', 'projects', 'skills', 'architecture', 'contact'];
+export const TOUR_ORDER = ['hero', 'experience', 'projects', 'skills', 'architecture', 'faq', 'contact'];
