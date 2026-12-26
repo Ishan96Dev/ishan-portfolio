@@ -66,7 +66,7 @@ const securityHeaders = [
             "connect-src 'self' https://api.github.com https://github-contributions-api.jogruber.de https://vitals.vercel-insights.com https://va.vercel-scripts.com",
             "worker-src 'none'",
             "object-src 'none'",
-            "frame-src 'none'",
+            "frame-src https://maps.google.com https://www.google.com",
             'upgrade-insecure-requests',
         ].join('; '),
     },

@@ -26,6 +26,10 @@ export const resumeData = {
     emailAlt: "ishanrock1234@gmail.com",
     phone: "+91 7021133070",
     location: "Mumbai, Maharashtra",
+    locationQuery: "Mumbai, Maharashtra, India",
+    locationMapUrl: "https://www.google.com/maps/search/?api=1&query=Mumbai%2C+Maharashtra%2C+India",
+    locationCoords: "19.0760° N, 72.8777° E",
+    locationTimezone: "IST (UTC+5:30)",
     social: [
         {
             name: "GitHub",

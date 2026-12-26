@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ExternalLink, Globe, Lock, Sparkles } from 'lucide-react';
+import { ExternalLink, Globe, Lock, MapPin, Navigation, Sparkles } from 'lucide-react';
 import { LinkPreviewSkeleton } from '@/components/ui/skeleton';
 
 // Session cache for live fetched page metadata & loaded screenshot status
@@ -23,7 +23,7 @@ const clientLoadedImgUrls = new Set();
  */
 export function PreviewTooltip({
     children,
-    variant = 'detail', // 'detail' | 'link' | 'image' | 'data'
+    variant = 'detail', // 'detail' | 'link' | 'image' | 'data' | 'location'
     title,
     description,
     shortcut,
@@ -32,6 +32,11 @@ export function PreviewTooltip({
     badge,
     image,
     imageAlt,
+    locationQuery,
+    mapsUrl,
+    coordinates,
+    timezone,
+    zoom = 12,
     tags = [],
     metrics = [],
     footer,
@@ -45,19 +50,42 @@ export function PreviewTooltip({
     const [mouseShift, setMouseShift] = useState(0);
     const [liveImgLoaded, setLiveImgLoaded] = useState(false);
     const [liveImgFailed, setLiveImgFailed] = useState(false);
+    const [mapLoaded, setMapLoaded] = useState(false);
     const [liveMeta, setLiveMeta] = useState(null);
     const [coords, setCoords] = useState({ top: 0, left: 0, placement: side });
     const triggerRef = useRef(null);
     const timerRef = useRef(null);
+    const hideTimerRef = useRef(null);
 
     const dynamicProxySrc =
         variant === 'link' && url && /^https?:\/\//i.test(url)
             ? `/api/link-preview?url=${encodeURIComponent(url)}`
             : null;
 
+    const resolvedLocationQuery = locationQuery || title || '';
+    const resolvedMapsUrl =
+        mapsUrl ||
+        url ||
+        (resolvedLocationQuery
+            ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(resolvedLocationQuery)}`
+            : '');
+    const mapEmbedSrc =
+        variant === 'location' && resolvedLocationQuery
+            ? `https://maps.google.com/maps?q=${encodeURIComponent(resolvedLocationQuery)}&t=&z=${zoom}&ie=UTF8&iwloc=&output=embed`
+            : null;
+
     const isRich = variant !== 'detail';
+    const isInteractive = variant === 'location';
     const cardWidth =
-        variant === 'image' ? 356 : variant === 'link' ? 352 : variant === 'data' ? 256 : 216;
+        variant === 'image'
+            ? 356
+            : variant === 'link'
+              ? 352
+              : variant === 'location'
+                ? 348
+                : variant === 'data'
+                  ? 256
+                  : 216;
 
     const updatePosition = useCallback(() => {
         if (!triggerRef.current || typeof window === 'undefined') return;
@@ -65,7 +93,15 @@ export function PreviewTooltip({
         const vw = window.innerWidth;
         const vh = window.innerHeight;
         const approxH =
-            variant === 'link' ? 320 : variant === 'image' ? 295 : variant === 'data' ? 150 : 62;
+            variant === 'link'
+                ? 320
+                : variant === 'location'
+                  ? 315
+                  : variant === 'image'
+                    ? 295
+                    : variant === 'data'
+                      ? 150
+                      : 62;
 
         let placement = side;
         if (side === 'top' && rect.top < approxH + 18) {
@@ -92,11 +128,15 @@ export function PreviewTooltip({
         ) {
             return;
         }
+        clearTimeout(hideTimerRef.current);
         clearTimeout(timerRef.current);
         timerRef.current = setTimeout(() => {
             if (dynamicProxySrc) {
                 setLiveImgLoaded(clientLoadedImgUrls.has(dynamicProxySrc));
                 setLiveImgFailed(false);
+            }
+            if (variant === 'location') {
+                setMapLoaded(false);
             }
             updatePosition();
             setOpen(true);
@@ -122,18 +162,33 @@ export function PreviewTooltip({
 
     const hide = () => {
         clearTimeout(timerRef.current);
+        clearTimeout(hideTimerRef.current);
+        if (isInteractive) {
+            hideTimerRef.current = setTimeout(() => {
+                setOpen(false);
+                setMouseShift(0);
+            }, 160);
+            return;
+        }
         setOpen(false);
         setMouseShift(0);
     };
 
+    const keepOpen = () => {
+        clearTimeout(hideTimerRef.current);
+    };
+
     const handleMouseMove = (e) => {
-        if (!open || !isRich || shouldReduceMotion || !triggerRef.current) return;
+        if (!open || !isRich || isInteractive || shouldReduceMotion || !triggerRef.current) return;
         const rect = triggerRef.current.getBoundingClientRect();
         const relX = (e.clientX - (rect.left + rect.width / 2)) / Math.max(rect.width, 40);
         setMouseShift(Math.max(-18, Math.min(18, relX * 14)));
     };
 
-    useEffect(() => () => clearTimeout(timerRef.current), []);
+    useEffect(() => () => {
+        clearTimeout(timerRef.current);
+        clearTimeout(hideTimerRef.current);
+    }, []);
 
     useEffect(() => {
         if (!open) return;
@@ -164,6 +219,8 @@ export function PreviewTooltip({
             ? createPortal(
                   <div
                       role="tooltip"
+                      onMouseEnter={isInteractive ? keepOpen : undefined}
+                      onMouseLeave={isInteractive ? hide : undefined}
                       style={{
                           position: 'fixed',
                           top: coords.top,
@@ -177,7 +234,7 @@ export function PreviewTooltip({
                           zIndex: 9999,
                           transition: 'transform 120ms cubic-bezier(0.22, 1, 0.36, 1)',
                       }}
-                      className="pointer-events-none select-none"
+                      className={isInteractive ? 'pointer-events-auto' : 'pointer-events-none select-none'}
                   >
                       <motion.div
                           initial={
@@ -357,6 +414,92 @@ export function PreviewTooltip({
                                           {footer}
                                       </p>
                                   )}
+                              </div>
+                          )}
+
+                          {/* ── LIVE INTERACTIVE GOOGLE MAPS LOCATION PREVIEW ── */}
+                          {variant === 'location' && (
+                              <div>
+                                  {/* Map Header Bar */}
+                                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#111622] border-b border-neutral-800/90">
+                                      <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-neutral-100 truncate">
+                                          <span className="relative flex h-2 w-2 shrink-0">
+                                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                                              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                                          </span>
+                                          <MapPin size={11} className="text-teal-400 shrink-0" aria-hidden="true" />
+                                          <span className="truncate">Google Maps</span>
+                                      </span>
+                                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300 shrink-0">
+                                          {badge || timezone || 'Live Map'}
+                                      </span>
+                                  </div>
+
+                                  {/* Live Google Maps Embed Viewport */}
+                                  {mapEmbedSrc && (
+                                      <div className="relative h-[196px] w-full bg-[#080c13] overflow-hidden border-b border-neutral-800">
+                                          {!mapLoaded && (
+                                              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#090e17] text-neutral-400">
+                                                  <div className="w-10 h-10 rounded-full bg-teal-500/15 border border-teal-500/30 flex items-center justify-center animate-pulse">
+                                                      <MapPin size={18} className="text-teal-400" />
+                                                  </div>
+                                                  <span className="text-[10.5px] font-medium text-neutral-400">
+                                                      Loading Google Map…
+                                                  </span>
+                                              </div>
+                                          )}
+                                          <iframe
+                                              title={`Google Map of ${resolvedLocationQuery}`}
+                                              src={mapEmbedSrc}
+                                              loading="lazy"
+                                              referrerPolicy="no-referrer-when-downgrade"
+                                              onLoad={() => setMapLoaded(true)}
+                                              className={`w-full h-full border-0 transition-opacity duration-300 ${
+                                                  mapLoaded ? 'opacity-100' : 'opacity-0'
+                                              }`}
+                                          />
+                                          {coordinates && (
+                                              <span className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 text-[9.5px] font-mono px-2 py-0.5 rounded-md bg-black/80 border border-white/15 text-teal-200 backdrop-blur-md shadow-lg">
+                                                  <Navigation size={9} className="text-teal-400 shrink-0" aria-hidden="true" />
+                                                  {coordinates}
+                                              </span>
+                                          )}
+                                      </div>
+                                  )}
+
+                                  {/* Location Metadata Footer */}
+                                  <div className="p-2.5 space-y-1.5">
+                                      <div className="flex items-center justify-between gap-2">
+                                          <p className="text-xs font-bold text-neutral-100 truncate">
+                                              {title || resolvedLocationQuery}
+                                          </p>
+                                          {timezone && badge && (
+                                              <span className="text-[9.5px] font-mono text-neutral-400 shrink-0">
+                                                  {timezone}
+                                              </span>
+                                          )}
+                                      </div>
+                                      {description && (
+                                          <p className="text-[11px] text-neutral-400 leading-snug line-clamp-2">
+                                              {description}
+                                          </p>
+                                      )}
+                                      {resolvedMapsUrl && (
+                                          <div className="pt-1 border-t border-neutral-800/70 flex items-center justify-between text-[10.5px]">
+                                              <span className="text-neutral-500 truncate max-w-[180px]">
+                                                  {resolvedLocationQuery}
+                                              </span>
+                                              <a
+                                                  href={resolvedMapsUrl}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="inline-flex items-center gap-1 font-semibold text-teal-300 hover:text-teal-200 transition-colors shrink-0"
+                                              >
+                                                  Open Maps <ExternalLink size={10} aria-hidden="true" />
+                                              </a>
+                                          </div>
+                                      )}
+                                  </div>
                               </div>
                           )}
 
