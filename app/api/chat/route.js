@@ -29,7 +29,9 @@ const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 4;
 const INSTANT_CONNECT_TIMEOUT_MS = 16000;
 const ONDEMAND_CONNECT_TIMEOUT_MS = 6500;
-const STREAM_TOTAL_TIMEOUT_MS = 52000;
+const STREAM_TOTAL_TIMEOUT_MS = 50000;
+const REQUEST_INFERENCE_BUDGET_MS = 50000;
+const MIN_RECOVERY_BUDGET_MS = 5500;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function sseFrame(obj) {
@@ -49,12 +51,18 @@ async function callNvidiaStream({
     emit,
     signal,
     connectTimeoutMs = STREAM_TOTAL_TIMEOUT_MS,
+    totalTimeoutMs = STREAM_TOTAL_TIMEOUT_MS,
     isMultilingual = false,
     disableThinking = false,
 }) {
+    const effectiveTotalMs = Math.max(
+        1000,
+        Math.min(STREAM_TOTAL_TIMEOUT_MS, Math.round(totalTimeoutMs || STREAM_TOTAL_TIMEOUT_MS))
+    );
+    const effectiveConnectMs = Math.max(1000, Math.min(connectTimeoutMs, effectiveTotalMs));
     const controller = new AbortController();
-    let connectTimer = setTimeout(() => controller.abort(new Error('Upstream connect timeout')), connectTimeoutMs);
-    const totalTimer = setTimeout(() => controller.abort(new Error('Upstream total timeout')), STREAM_TOTAL_TIMEOUT_MS);
+    let connectTimer = setTimeout(() => controller.abort(new Error('Upstream connect timeout')), effectiveConnectMs);
+    const totalTimer = setTimeout(() => controller.abort(new Error('Upstream total timeout')), effectiveTotalMs);
 
     const onParentAbort = () => controller.abort(new Error('Client aborted'));
     if (signal) {
@@ -386,7 +394,29 @@ async function runGroundedFallback({ userText, activeSection, emit }) {
         const res = await executeChatTool('get_experience', { company });
         usedTools.push('get_experience');
         emit({ type: 'tool_result', id: 'fb_exp', name: 'get_experience', doneLabel: formatCompletedToolLabel('get_experience', res.toolResult), widget: res.widget });
-        summary = `Ishan is currently **Sr. Executive (Technology)** at **Metropolitan Stock Exchange of India (MSE)** ([mseindia.com](https://mseindia.com), June 12, 2026 – Present), where he built **MDash** & **MDash Copilot**, supports the official MSE website, maintains the **Inspection App (Bulk & Block Deals)**, engineers standalone C#/Python/Node.js `.exe` automation utilities, and remediates **VAPT & cybersecurity audit findings**.`;
+        const expList = Array.isArray(res.toolResult?.experience) ? res.toolResult.experience : [];
+        const describesMse =
+            company === 'MSE' ||
+            (company === 'all' && expList.some((e) => /metropolitan stock exchange|mse/i.test(String(e.company || ''))));
+        if (describesMse) {
+            summary = `Ishan is currently **Sr. Executive (Technology)** at **Metropolitan Stock Exchange of India (MSE)** ([mseindia.com](https://mseindia.com), June 12, 2026 – Present), where he built **MDash** & **MDash Copilot**, supports the official MSE website, maintains the **Inspection App (Bulk & Block Deals)**, engineers standalone C#/Python/Node.js \`.exe\` automation utilities, and remediates **VAPT & cybersecurity audit findings**.`;
+        } else if (expList.length > 0) {
+            const lead = expList[0];
+            const siteLink =
+                lead.companyInfo?.website && lead.companyInfo?.websiteLabel
+                    ? ` ([${lead.companyInfo.websiteLabel}](${lead.companyInfo.website}))`
+                    : '';
+            const roleLines = expList.map((e) => {
+                const topHighlights = (e.highlights || [])
+                    .slice(0, 3)
+                    .map((h) => `**${h.label}**`)
+                    .join(', ');
+                return `- **${e.role}** (${e.period}): ${e.description}${topHighlights ? ` Key focus: ${topHighlights}.` : ''}`;
+            });
+            summary = `Here is Ishan's experience at **${lead.company}**${siteLink}:\n\n${roleLines.join('\n')}`;
+        } else {
+            summary = `Here is Ishan's career experience across **Metropolitan Stock Exchange of India (MSE)**, **Katonic.ai**, and **Sectona**. Explore the cards above for full project and role highlights.`;
+        }
     } else if (q.includes('skill') || q.includes('tech') || q.includes('stack') || q.includes('language') || q.includes('qa') || q.includes('database')) {
         const res = await executeChatTool('get_skills', { category: 'all' });
         usedTools.push('get_skills');
@@ -523,19 +553,29 @@ export async function POST(request) {
                 }
             };
 
-            emit({
-                type: 'meta',
-                remainingMinute: limit.remainingMinute,
-                remainingDay: limit.remainingDay,
-                model: initialModel,
-                requestedModel: initialModel,
-                isFallback: false,
-            });
+            const emitMeta = (modelId, isFallback = false) =>
+                emit({
+                    type: 'meta',
+                    remainingMinute: limit.remainingMinute,
+                    remainingDay: limit.remainingDay,
+                    model: modelId,
+                    requestedModel: initialModel,
+                    isFallback: Boolean(isFallback),
+                });
+
+            const inferenceDeadlineMs = startedAtMs + REQUEST_INFERENCE_BUDGET_MS;
+            const getRemainingInferenceMs = () => Math.max(0, inferenceDeadlineMs - Date.now());
+
+            emitMeta(initialModel, false);
 
             const usedTools = [];
 
             try {
                 if (!apiKey) {
+                    usedFallbackModel = true;
+                    aiStatus = 'fallback';
+                    finalModelUsed = 'grounded-fallback';
+                    emitMeta('grounded-fallback', true);
                     const fbTools = await runGroundedFallback({
                         userText: lastUserText,
                         activeSection,
@@ -566,6 +606,13 @@ export async function POST(request) {
                             (enableReasoning === null ? Boolean(activeMeta.enableThinking) : Boolean(enableReasoning)));
 
                     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+                        const remainingBeforeRound = getRemainingInferenceMs();
+                        if (remainingBeforeRound < MIN_RECOVERY_BUDGET_MS) {
+                            if (round === 0) {
+                                throw new Error('Insufficient request budget for inference');
+                            }
+                            break;
+                        }
                         if (round > 0 && loggedReasoning.length > 0 && !loggedReasoning.endsWith('\n')) {
                             emit({ type: 'thinking', delta: '\n\n' });
                         }
@@ -588,16 +635,19 @@ export async function POST(request) {
                                 signal: request.signal,
                                 isMultilingual,
                                 disableThinking: shouldDisableThinking,
-                                connectTimeoutMs: roundTimeout,
+                                connectTimeoutMs: Math.min(roundTimeout, remainingBeforeRound),
+                                totalTimeoutMs: remainingBeforeRound,
                             });
                         } catch (err) {
                             // If an on-demand upstream GPU is asleep and never responds, seamlessly recover
-                            // with full reasoning + all 13 agentic tools instead of showing a dead timeout error.
+                            // with full reasoning + all 13 agentic tools as long as enough request budget remains.
+                            const remainingForRecovery = getRemainingInferenceMs();
                             const canRecover =
                                 round === 0 &&
                                 !request.signal?.aborted &&
                                 activeModel !== DEFAULT_MODEL &&
-                                activeMeta.tier === 'ondemand';
+                                activeMeta.tier === 'ondemand' &&
+                                remainingForRecovery >= MIN_RECOVERY_BUDGET_MS;
                             if (!canRecover) {
                                 throw err;
                             }
@@ -606,6 +656,7 @@ export async function POST(request) {
                                 : DEFAULT_MODEL;
                             finalModelUsed = activeModel;
                             usedFallbackModel = true;
+                            emitMeta(activeModel, true);
                             result = await callNvidiaStream({
                                 apiKey,
                                 model: activeModel,
@@ -615,7 +666,8 @@ export async function POST(request) {
                                 signal: request.signal,
                                 isMultilingual,
                                 disableThinking: !wantReasoning,
-                                connectTimeoutMs: INSTANT_CONNECT_TIMEOUT_MS,
+                                connectTimeoutMs: Math.min(INSTANT_CONNECT_TIMEOUT_MS, remainingForRecovery),
+                                totalTimeoutMs: remainingForRecovery,
                             });
                         }
 
@@ -636,6 +688,10 @@ export async function POST(request) {
                                 !hasNativeScript(result.content, effectiveLanguage);
 
                             if (needsEmptyRecovery) {
+                                const remainingForEmpty = getRemainingInferenceMs();
+                                if (remainingForEmpty < MIN_RECOVERY_BUDGET_MS) {
+                                    throw new Error('Insufficient request budget for empty-response recovery');
+                                }
                                 const recovery = await callNvidiaStream({
                                     apiKey,
                                     model: activeModel,
@@ -645,7 +701,8 @@ export async function POST(request) {
                                     signal: request.signal,
                                     isMultilingual,
                                     disableThinking: true,
-                                    connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
+                                    connectTimeoutMs: Math.min(INSTANT_CONNECT_TIMEOUT_MS, remainingForEmpty),
+                                    totalTimeoutMs: remainingForEmpty,
                                 });
                                 if (recovery?.usage) {
                                     aggUsage.promptTokens += recovery.usage.promptTokens || 0;
@@ -655,30 +712,34 @@ export async function POST(request) {
                                     aggUsage.exactRounds += 1;
                                 }
                             } else if (needsScriptRecovery) {
-                                const lm = getLanguageMeta(effectiveLanguage);
-                                emit({ type: 'token', delta: '\n\n' });
-                                const rewrite = await callNvidiaStream({
-                                    apiKey,
-                                    model: activeModel,
-                                    messages: [
-                                        {
-                                            role: 'system',
-                                            content: `Rewrite the following text strictly into fluent, authentic ${lm.name} (${lm.nativeLabel}) using ONLY ${lm.script} Unicode script (never Romanized transliteration). Transliterate names & tech terms naturally into ${lm.script} script, keeping ONLY clickable URLs and emails in Latin characters.`,
-                                        },
-                                        { role: 'user', content: result.content },
-                                    ],
-                                    useTools: false,
-                                    emit,
-                                    signal: request.signal,
-                                    isMultilingual: true,
-                                    disableThinking: true,
-                                    connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
-                                });
-                                if (rewrite?.usage) {
-                                    aggUsage.promptTokens += rewrite.usage.promptTokens || 0;
-                                    aggUsage.completionTokens += rewrite.usage.completionTokens || 0;
-                                    aggUsage.totalTokens += rewrite.usage.totalTokens || 0;
-                                    aggUsage.exactRounds += 1;
+                                const remainingForRewrite = getRemainingInferenceMs();
+                                if (remainingForRewrite >= MIN_RECOVERY_BUDGET_MS) {
+                                    const lm = getLanguageMeta(effectiveLanguage);
+                                    emit({ type: 'token', delta: '\n\n' });
+                                    const rewrite = await callNvidiaStream({
+                                        apiKey,
+                                        model: activeModel,
+                                        messages: [
+                                            {
+                                                role: 'system',
+                                                content: `Rewrite the following text strictly into fluent, authentic ${lm.name} (${lm.nativeLabel}) using ONLY ${lm.script} Unicode script (never Romanized transliteration). Transliterate names & tech terms naturally into ${lm.script} script, keeping ONLY clickable URLs and emails in Latin characters.`,
+                                            },
+                                            { role: 'user', content: result.content },
+                                        ],
+                                        useTools: false,
+                                        emit,
+                                        signal: request.signal,
+                                        isMultilingual: true,
+                                        disableThinking: true,
+                                        connectTimeoutMs: Math.min(INSTANT_CONNECT_TIMEOUT_MS, remainingForRewrite),
+                                        totalTimeoutMs: remainingForRewrite,
+                                    });
+                                    if (rewrite?.usage) {
+                                        aggUsage.promptTokens += rewrite.usage.promptTokens || 0;
+                                        aggUsage.completionTokens += rewrite.usage.completionTokens || 0;
+                                        aggUsage.totalTokens += rewrite.usage.totalTokens || 0;
+                                        aggUsage.exactRounds += 1;
+                                    }
                                 }
                             }
                             completed = true;
@@ -740,6 +801,7 @@ export async function POST(request) {
                 usedFallbackModel = true;
                 aiStatus = 'fallback';
                 finalModelUsed = 'grounded-fallback';
+                emitMeta('grounded-fallback', true);
                 const fbTools = await runGroundedFallback({
                     userText: lastUserText,
                     activeSection,

@@ -2378,7 +2378,14 @@ export function IshanChatbot() {
 
                                                                             <div className="flex items-center gap-1.5">
                                                                                 {msg.model && (() => {
-                                                                                    const meta = getChatModelMeta(msg.model);
+                                                                                    const isGroundedFallback = msg.model === 'grounded-fallback';
+                                                                                    const meta = isGroundedFallback
+                                                                                        ? {
+                                                                                              label: 'Portfolio Knowledge Fallback',
+                                                                                              shortLabel: 'Portfolio Fallback',
+                                                                                              isReasoning: false,
+                                                                                          }
+                                                                                        : getChatModelMeta(msg.model);
                                                                                     return (
                                                                                         <span
                                                                                             title={
@@ -2387,7 +2394,7 @@ export function IshanChatbot() {
                                                                                                     : meta.label
                                                                                             }
                                                                                             className={`inline-flex items-center gap-1 text-[9.5px] font-mono px-1.5 py-0.5 rounded border ${
-                                                                                                msg.isFallback
+                                                                                                msg.isFallback || isGroundedFallback
                                                                                                     ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
                                                                                                     : meta.isReasoning
                                                                                                         ? 'bg-purple-500/12 border-purple-500/30 text-purple-200'
