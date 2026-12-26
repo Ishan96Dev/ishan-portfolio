@@ -1,50 +1,124 @@
-# Ishan Chakraborty — AI/ML, Full Stack & FinTech Portfolio (`v1.0.1`)
+<div align="center">
 
-> **Live Production Site:** [ishan-portfolio-blond.vercel.app](https://ishan-portfolio-blond.vercel.app/) · **Latest Release:** [`v1.0.1`](https://github.com/Ishan96Dev/ishan-portfolio/releases/tag/v1.0.1) · **Full HD Video:** [`docs/portfolio-walkthrough.mp4`](./docs/portfolio-walkthrough.mp4)
+# Ishan Chakraborty — Portfolio & Agentic AI Platform
+
+**AI/ML, Frontend & Backend Engineer · FinTech Specialist · QA Engineer**  
+*Sr. Executive (Technology) at Metropolitan Stock Exchange of India (MSE)*
+
+<p>
+  <a href="https://ishan-portfolio-blond.vercel.app/"><strong>Live Site</strong></a> ·
+  <a href="./docs/portfolio-walkthrough.mp4"><strong>Walkthrough Video</strong></a> ·
+  <a href="https://github.com/Ishan96Dev/ishan-portfolio/releases"><strong>Releases</strong></a> ·
+  <a href="https://github.com/Ishan96Dev/ishan-portfolio/issues/new?template=bug_report.yml"><strong>Report Bug</strong></a> ·
+  <a href="https://github.com/Ishan96Dev/ishan-portfolio/issues/new?template=feature_request.yml"><strong>Request Feature</strong></a>
+</p>
+
+<p>
+  <a href="https://github.com/Ishan96Dev/ishan-portfolio/actions/workflows/deploy.yml"><img src="https://github.com/Ishan96Dev/ishan-portfolio/actions/workflows/deploy.yml/badge.svg" alt="CI — Build, Lint, Security, GIGW &amp; Accessibility" /></a>
+  <a href="https://github.com/Ishan96Dev/ishan-portfolio/releases/tag/v1.0.1"><img src="https://img.shields.io/badge/release-v1.0.1-14b8a6.svg" alt="Release v1.0.1" /></a>
+  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16-000000?logo=next.js" alt="Next.js 16" /></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-20232a?logo=react&amp;logoColor=61dafb" alt="React 19" /></a>
+  <a href="https://ishan-portfolio-blond.vercel.app/accessibility-statement"><img src="https://img.shields.io/badge/GIGW%203.0-WCAG%202.1%20AA-10b981.svg" alt="GIGW 3.0 &amp; WCAG 2.1 AA" /></a>
+  <a href="https://ishan-portfolio-blond.vercel.app/"><img src="https://img.shields.io/badge/Deployed%20on-Vercel-000000?logo=vercel" alt="Deployed on Vercel" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-3b82f6.svg" alt="License: MIT" /></a>
+</p>
+
+<br />
 
 [![Ishan Chakraborty Portfolio — Live Walkthrough](./public/portfolio-demo.webp)](https://ishan-portfolio-blond.vercel.app/)
 
-[![CI — Build, Lint, Security, GIGW & Accessibility](https://github.com/Ishan96Dev/ishan-portfolio/actions/workflows/deploy.yml/badge.svg)](https://github.com/Ishan96Dev/ishan-portfolio/actions/workflows/deploy.yml)
-[![Release v1.0.1](https://img.shields.io/badge/release-v1.0.1-14b8a6.svg)](https://github.com/Ishan96Dev/ishan-portfolio/releases/tag/v1.0.1)
-[![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=next.js)](https://nextjs.org/)
-[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev/)
-[![GIGW 3.0 & WCAG 2.1 AA](https://img.shields.io/badge/GIGW%203.0-WCAG%202.1%20AA-10b981.svg)](https://ishan-portfolio-blond.vercel.app/accessibility-statement)
-[![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000000?logo=vercel)](https://ishan-portfolio-blond.vercel.app/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+*Click the preview above to visit the live site, or download the full HD recording at [`docs/portfolio-walkthrough.mp4`](./docs/portfolio-walkthrough.mp4).*
 
-Official developer portfolio of **Ishan Chakraborty** — **AI/ML, Frontend & Backend Engineer | AI/ML & FinTech Specialist | QA Engineer** and **Sr. Executive (Technology) at Metropolitan Stock Exchange of India (MSE)**.
-
-Built with **Next.js 16 (App Router + Turbopack)**, **React 19**, **Tailwind CSS**, **Framer Motion**, **Free NVIDIA NIM AI Streaming**, **Private Vercel Blob Cloud Storage**, **13-Language Full-Site Localization (with Urdu RTL)**, **Shimmering Glassmorphic Skeletons**, and **GIGW 3.0 / WCAG 2.1 AA** compliance.
+</div>
 
 ---
 
-## Highlights & Features
+## Table of Contents
 
-### 1. Ishan AI — Intercom-Style Multi-Model Assistant
-- **100% Free NVIDIA NIM Multimodal & Text Model Switcher (13 Models)**: Categorized, searchable selector (`All` · `Multimodal` · `Text` · `Instant`) covering every free NVIDIA NIM Multimodal, Omni (Audio/Vision/Text), Text, Code, and Translation endpoint:
-  - **Instant Live (~300–520ms TTFB)**: `nvidia/nemotron-3.5-super-vl-120b-a12b`, `nvidia/nemotron-3.5-lightning-30b-a3b`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` *(Omni Audio/Vision/Text + Reasoning)*, `thinkingmachines/inkling-2-mini` *(Multimodal + Reasoning)*, and `poolside/laguna-xs-2.1` *(Code & Architecture)*.
-  - **Free Preview Endpoints (with transparent auto-failover if NVIDIA's shared preview queue is busy)**: `thinkingmachines/inkling-2-small`, `moonshotai/kimi-k3.1-pro` *(1M Ctx)*, `minimaxai/minimax-m3.1-flash` *(Agentic)*, `qwen/qwen4-35b-a3b` *(1M Ctx)*, `z-ai/glm-5.3-flash`, `stepfun-ai/step-5-preview`, `nvidia/nemotron-3.5-bolt-e4b`, and `nvidia/riva-translate-4b-instruct-v2` *(Translation)*.
-  - **Voice (STT & TTS)**: Built-in 13-language Web Speech API Microphone (STT) & Read-Aloud (TTS) alongside Omni Audio/Vision reasoning (NVIDIA's standalone Parakeet/Canary/Whisper/Magpie speech NIMs are downloadable GPU containers rather than serverless free endpoints).
-- **60fps Silky-Smooth SSE Streaming**: `requestAnimationFrame` delta batching, memoized Markdown/GFM/Table/Code rendering (`React.memo`), smart sticky auto-scroll, shimmering glassmorphic message & prompt skeletons, and zero main-thread storage jank.
-- **8 Live Grounded AI Tool Calls**: Project Search, Side-by-Side App Comparator, Experience & Company Profiles, Technical Skills Matrix, Interactive **JD Fit Scorer**, Live GitHub Activity, Guided Portfolio Tour, and 1-Click Resume & Contact Cards.
-- **Full Messenger UX**: Home / Chat / Contact tabs, Overview / Recruiter / Engineer personas, Slash Commands (`/mse`, `/projects`, `/compare`, `/jd`, `/skills`, `/github`, `/tour`, `/resume`, `/contact`, `/clear`), Web Speech API Voice Input, TTS Read-Aloud, Dynamic AI Quick Prompts, Compulsory Visitor Check-In Gate, Markdown Export, and Recorded 👍/👎 Feedback.
+- [Overview](#overview)
+- [Key Features](#key-features)
+  - [1. Ishan AI: Multi-Model Reasoning and Agentic Assistant](#1-ishan-ai-multi-model-reasoning-and-agentic-assistant)
+  - [2. Dynamic Data-Driven FAQ and SEO Schema](#2-dynamic-data-driven-faq-and-seo-schema)
+  - [3. Custom GA4 Analytics, AI Token Telemetry, and Visitor Inbox](#3-custom-ga4-analytics-ai-token-telemetry-and-visitor-inbox)
+  - [4. 13-Language Localization and GIGW 3.0 Accessibility](#4-13-language-localization-and-gigw-30-accessibility)
+  - [5. Modern Custom UI Primitives and Security Pipeline](#5-modern-custom-ui-primitives-and-security-pipeline)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
+  - [Environment Variables](#environment-variables)
+  - [Available Scripts](#available-scripts)
+- [Deployment](#deployment)
+- [After Deployment](#after-deployment)
+- [Customization](#customization)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
+- [Contact](#contact)
 
-### 2. Custom GA4 Analytics, AI Token Telemetry & Visitor Inbox (`/admin`)
-- **Owner-Only Authentication**: Restricted to authorized admin emails via HMAC-SHA256 signed `HttpOnly` session cookies.
-- **Custom GA4 + AI Observability**: Interactive smooth cubic Bézier Area + Bar SVG time-series charts, animated Donut Rings (Device & Token split), shimmering Framer Motion progress bars, Active Now (5m), Pages & Section Reach, Visitor-to-AI Conversion Funnel, Tracked Click Events, Per-Model & Per-Person Token Leaderboards, and paginated AI Requests Ledger.
-- **Automated Bot & Cloud Crawler Filtering**: Classifies and hides AWS EC2 / GCP / Azure / headless `800×600` preview bots by default with a toggle + 1-click **Purge Bots** action, while enriching genuine human visitors with readable titles, Client IP, Network Proxy Chain, Reverse DNS (`PTR`), ISP/ASN, Geo/Timezone, Device/OS/Browser/Screen, Pages Visited, Scroll %, Duration, and Click Events.
-- **Private Cloud Persistence**: Connected to **Vercel Blob (Private Store)** with automatic support for Upstash Redis, Private GitHub Gist, and local `.data/` JSON fallback.
+---
 
-### 3. Complete 13-Language Localization (with Urdu RTL) & GIGW 3.0 Accessibility
-- **13 Languages**: English + 12 Indian languages (**Hindi, Marathi, Gujarati, Bengali, Kannada, Tamil, Telugu, Punjabi, Malayalam, Oriya, Assamese, and Urdu with automatic `dir="rtl"`**).
-- **100% Full-Site Native Script Coverage**: Route-aware character-budgeted translation with recursive recovery translates every section, paragraph, single-word label, SVG architecture diagram label, form placeholder, legal page, and brand/technical acronym (`Ishan Chakraborty` → `ईशान चक्रवर्ती`, `Ishan AI` → `ईशान एआई`, `AI/ML` → `एआई/एमएल`, `MSE` → `एमएसई`, etc. — preserving only URLs and emails).
-- **GIGW 3.0 Accessibility Utility**: Instant non-jank Font Scaling (`85%–130%`), Contrast Modes (High Contrast, Grayscale, Invert), Highlight Links, Readable Spacing, Pause Animations, Strong Focus Ring, and Screen Reader Access guide.
-- **Complete Legal & Compliance Routes**: [`/privacy-policy`](https://ishan-portfolio-blond.vercel.app/privacy-policy), [`/terms`](https://ishan-portfolio-blond.vercel.app/terms), [`/disclaimer`](https://ishan-portfolio-blond.vercel.app/disclaimer), [`/accessibility-statement`](https://ishan-portfolio-blond.vercel.app/accessibility-statement), [`/security-policy`](https://ishan-portfolio-blond.vercel.app/security-policy), [`/sitemap`](https://ishan-portfolio-blond.vercel.app/sitemap), dynamic `/sitemap.xml`, `/robots.txt`, and `/.well-known/security.txt`.
+## Overview
 
-### 4. Modern Custom UI Primitives, Shimmering Skeletons & Security Hardening
-- **Shimmering Glassmorphic Skeletons**: Dark teal/cyan gradient wave loaders across full-page routes (`app/loading.jsx`, `app/admin/loading.jsx`), GitHub Activity, Admin Dashboard, Ishan AI message/prompt generation, and Live Link Preview tooltips.
-- **Zero Legacy Browser Controls**: Auto-flipping `CustomSelect` dropdowns, animated `CustomPagination` with custom `- / numeric / +` stepper (zero OS spin arrows), spring-sliding `layoutId` skill tabs, top glowing Scroll Reading Progress bar, Circular Progress Back-to-Top button, Glassmorphic Toast notifications, and SSRF-safe live URL/image `PreviewTooltip` cards.
-- **6-Job Automated CI/CD Security & Compliance Pipeline**: ESLint, Next.js Build, `npm audit`, Trivy CVE scan, Gitleaks secret detection, **40-check GIGW 3.0 / VA / CA / SAST / Optimization Scanner**, and `pa11y-ci` WCAG 2.1 AA audit across all 7 public routes.
+This repository powers the official production portfolio of **Ishan Chakraborty** at [ishan-portfolio-blond.vercel.app](https://ishan-portfolio-blond.vercel.app/). Built with **Next.js 16 (App Router + Turbopack SSR)** and **React 19**, it combines a responsive developer portfolio with:
+
+- An expandable Intercom-style **Agentic & Reasoning AI Assistant (`Ishan AI`)** featuring strict selected-model execution, 13 live tools, interactive clarifying Q&A cards, and 60fps SSE streaming.
+- A searchable **Dynamic FAQ** section derived directly from live portfolio data with `FAQPage` JSON-LD SEO schema.
+- An owner-only **Custom GA4 + AI Token Observability Dashboard (`/admin`)** backed by **Private Vercel Blob** cloud storage.
+- **13-language full-site localization** (English + 12 Indian languages, including automatic Urdu RTL) and **GIGW 3.0 / WCAG 2.1 AA** compliance audited by a 6-job CI/CD pipeline.
+
+---
+
+## Key Features
+
+### 1. Ishan AI: Multi-Model Reasoning and Agentic Assistant
+
+- **Categorized & Searchable Model Selector (`All` · `Reasoning` · `Multimodal` · `Text`)**: Strictly lists **7 live low-latency models** with **`Reasoning`** and **`Agentic`** badges. Requests execute exclusively on the user's selected model with automatic retries on transient upstream blips and zero silent model switching.
+
+| Model | Modality | Capabilities |
+| --- | --- | --- |
+| **Nemotron 3.5 Super VL 120B** | Multimodal | Flagship · Agentic · 13 Languages |
+| **Nemotron 3.5 Super VL 120B Reasoning** | Multimodal | Visible Thought Process · Flagship Think · Agentic |
+| **Nemotron 3 Nano 30B Reasoning** | Multimodal | Visible Thought Process · Deep Think · Agentic |
+| **Nemotron 3.5 Lightning 30B Reasoning** | Text | Visible Thought Process · Fast Think · Agentic |
+| **Inkling 2 Mini** | Multimodal | Visible Thought Process · MoE · Agentic |
+| **Nemotron 3.5 Lightning 30B** | Text | Ultra-Fast · Instant Streaming · Agentic |
+| **Poolside Laguna XS 2.1** | Text | Code · System Design · Agentic |
+
+- **13 Live Agentic Tools & Page Actions**:
+
+| Category | Tools | What It Does |
+| --- | --- | --- |
+| **Interactive Q&A** | `ask_clarifying_question` | Renders a modern custom Q&A card (`A / B / C / D` choices + custom reply input) whenever a question is ambiguous or asks about topics outside Ishan's portfolio data |
+| **Live UI Control** | `control_portfolio_ui`, `navigate_to_section` | Filters Skills or Projects live on the page, switches site language (13 languages), toggles accessibility modes, expands matching FAQs, and runs Guided Portfolio Tours |
+| **Recruiter & Hiring** | `execute_recruiter_action`, `draft_direct_enquiry`, `match_job_description`, `get_resume_and_contact` | Triggers Resume PDF download, opens pre-filled Contact/Hire form, copies contact details, scores Job Descriptions with domain bars, and drafts inline editable enquiries with human-in-the-loop **Confirm & Send** |
+| **Portfolio & Live Data** | `search_projects`, `compare_projects`, `get_experience`, `get_skills`, `get_live_github_activity`, `search_faq` | Renders interactive project cards, side-by-side app comparisons, MSE/Katonic/Sectona profiles, skills matrices, live GitHub stats, and dynamic FAQ cards |
+
+- **Messenger UX**: 60fps `requestAnimationFrame` SSE streaming, Home / Chat / Contact tabs, Overview / Recruiter / Engineer personas, Slash Commands (`/mse`, `/projects`, `/compare`, `/jd`, `/skills`, `/github`, `/tour`, `/faq`, `/resume`, `/contact`, `/clear`), Web Speech API voice input & read-aloud, dynamic section-aware quick prompts, compulsory visitor check-in gate, Markdown export, and recorded feedback.
+
+### 2. Dynamic Data-Driven FAQ and SEO Schema
+
+- **Single Source of Truth**: [`src/lib/faq-data.js`](./src/lib/faq-data.js) derives categorized FAQs directly from Ishan's live profile, experience, skills, projects, education, and certifications so answers stay synced automatically.
+- **Interactive Search & AI Handoff**: [`src/components/faq-section.jsx`](./src/components/faq-section.jsx) includes live search, spring-animated category tabs, WCAG 2.1 AA accordions, live agentic expansion (`open_faq`), an **Ask Ishan AI** button per answer, and embedded `FAQPage` JSON-LD structured data.
+
+### 3. Custom GA4 Analytics, AI Token Telemetry, and Visitor Inbox
+
+- **Owner-Only Portal (`/admin`)**: Protected by HMAC-SHA256 signed `HttpOnly` cookies restricted to authorized owner emails.
+- **Custom GA4 + AI Observability**: Smooth Bézier Area + Bar SVG time-series charts, animated Donut Rings (Device & Token split), shimmering progress bars, Active Now (5m), Pages & Section Scroll Reach, Visitor-to-AI Conversion Funnel, Tracked Click Events, Per-Model & Per-Person Token Leaderboards, and a paginated AI Requests Ledger tracking both `requestedModel` and executed `model`.
+- **Automated Bot Filtering & Network Intel**: Classifies and filters cloud/headless crawlers with a `Real People Only` toggle and 1-click **Purge Bots**, while recording Client IP, Network Proxy Chain, Reverse DNS (`PTR`), ISP/ASN, Geo/Timezone, Device/OS/Browser/Screen, Scroll %, and Session Duration.
+- **Cloud Storage Backends**: Production-wired to **Vercel Blob (Private Store)** with automatic support for **Upstash Redis**, **Private GitHub Gist**, and local `.data/` JSON fallback.
+
+### 4. 13-Language Localization and GIGW 3.0 Accessibility
+
+- **13 Languages + Automatic RTL**: English, Hindi, Marathi, Gujarati, Bengali, Kannada, Tamil, Telugu, Punjabi, Malayalam, Oriya, Assamese, and Urdu (`dir="rtl"`).
+- **Full-Site Native Script Translation**: Route-aware, character-budgeted concurrent translation with recursive recovery translates sections, paragraphs, single-word labels, SVG diagram text, form placeholders, legal pages, and brand/technical terms while preserving URLs and emails.
+- **GIGW 3.0 & WCAG 2.1 AA Suite**: Font Scaling (`85%–130%`), Contrast Modes (High Contrast, Grayscale, Invert), Highlight Links, Readable Spacing, Pause Animations, Strong Focus Ring, and full compliance routes: [`/privacy-policy`](https://ishan-portfolio-blond.vercel.app/privacy-policy), [`/terms`](https://ishan-portfolio-blond.vercel.app/terms), [`/disclaimer`](https://ishan-portfolio-blond.vercel.app/disclaimer), [`/accessibility-statement`](https://ishan-portfolio-blond.vercel.app/accessibility-statement), [`/security-policy`](https://ishan-portfolio-blond.vercel.app/security-policy), [`/sitemap`](https://ishan-portfolio-blond.vercel.app/sitemap), `/sitemap.xml`, `/robots.txt`, and `/.well-known/security.txt`.
+
+### 5. Modern Custom UI Primitives and Security Pipeline
+
+- **Zero Native Browser Controls**: Shimmering glassmorphic skeletons (`app/loading.jsx`, `app/admin/loading.jsx`, GitHub, Admin, Chatbot, Link Previews), auto-flipping `CustomSelect`, `CustomPagination` with custom `- / input / +` stepper, Scroll Reading Progress bar, Circular Back-to-Top button, Glassmorphic Toasts, and SSRF-safe live URL/image `PreviewTooltip` cards.
+- **6-Job Automated CI/CD Pipeline**: ESLint, Next.js Build, `npm audit`, Trivy CVE scan, Gitleaks secret detection, a **40-check GIGW 3.0 / VA / CA / SAST / Optimization Scanner**, and `pa11y-ci` WCAG 2.1 AA audit across all public pages.
 
 ---
 
@@ -53,171 +127,201 @@ Built with **Next.js 16 (App Router + Turbopack)**, **React 19**, **Tailwind CSS
 | Layer | Technologies |
 | --- | --- |
 | **Framework & Runtime** | Next.js 16 (App Router, Turbopack, SSR), React 19, Node.js 20 |
-| **Styling & Motion** | Tailwind CSS v3, Framer Motion 12, Lucide React, Self-hosted `next/font/google` |
-| **AI & Localization** | Free NVIDIA NIM API (`Super 120B`, `Lightning 30B`, `Omni 30B Reasoning`, `Laguna XS 2.1`), SSE Streaming, Tool Calling, Character-Budgeted 13-Language Translator |
-| **Storage & Analytics** | Vercel Blob (Private Store), Upstash Redis (optional), Private GitHub Gist (optional), Custom GA4 Telemetry + DNS/ISP Resolver + Bot Classifier |
-| **Security & Compliance** | CSP, HSTS, COOP/CORP, HMAC-SHA256 Auth, SSRF/CSRF Guards, Trivy, Gitleaks, `pa11y-ci`, Custom 40-check GIGW/VA/CA Scanner |
+| **Styling & Animation** | Tailwind CSS v3, Framer Motion 12, Lucide React, Self-hosted `next/font/google` |
+| **AI, Reasoning & i18n** | OpenAI-compatible SSE Streaming, Reasoning + Agentic Tool Calling (13 tools), 13-Language Translator |
+| **Storage & Analytics** | Vercel Blob (Private Store), Upstash Redis (optional), Private GitHub Gist (optional), Custom GA4 Telemetry + DNS/ISP Resolver |
+| **Security & Quality** | CSP, HSTS, COOP/CORP, HMAC-SHA256 Auth, SSRF/CSRF Guards, ESLint, Trivy, Gitleaks, `pa11y-ci`, Custom 40-check Scanner |
 
 ---
 
 ## Project Structure
 
+<details>
+<summary><strong>Click to expand directory tree</strong></summary>
+
 ```text
 ishan-portfolio/
 ├── app/
-│   ├── layout.jsx                  # Root layout, SEO metadata, JSON-LD, self-hosted fonts, Scroll UX & Toasts
-│   ├── loading.jsx                 # Shimmering glassmorphic route loading skeleton
-│   ├── page.jsx                    # Home page (SSR)
-│   ├── globals.css                 # Theme tokens, scrollbar, GIGW a11y styles & skeleton wave keyframes
-│   ├── sitemap.js & robots.js      # Dynamic XML sitemap & robots.txt
-│   ├── admin/                      # Owner-only Analytics, AI Tokens & Visitor Inbox (/admin + loading.jsx)
-│   ├── api/                        # chat, prompts, translate, analytics/visit, admin, contact, github, link-preview
-│   ├── privacy-policy/             # DPDP Act 2023 & GDPR privacy policy
-│   ├── terms/                      # Terms & Conditions
-│   ├── disclaimer/                 # Legal Disclaimer
-│   ├── accessibility-statement/    # GIGW 3.0 & WCAG 2.1 AA Screen Reader Access statement
-│   ├── security-policy/            # Vulnerability disclosure & security controls
-│   └── sitemap/                    # Human-readable HTML Sitemap
+│   ├── layout.jsx                    # Root layout, SEO metadata, JSON-LD, self-hosted fonts, Scroll UX & Toasts
+│   ├── loading.jsx                   # Shimmering glassmorphic route loading skeleton
+│   ├── page.jsx                      # Home page (SSR)
+│   ├── globals.css                   # Theme tokens, scrollbar, GIGW a11y styles & skeleton wave keyframes
+│   ├── sitemap.js & robots.js        # Dynamic XML sitemap & robots.txt
+│   ├── admin/                        # Owner-only Analytics, AI Tokens & Visitor Inbox (/admin + loading.jsx)
+│   ├── api/                          # chat, prompts, translate, analytics/visit, admin, contact, github, link-preview
+│   ├── privacy-policy/               # DPDP Act 2023 & GDPR privacy policy
+│   ├── terms/                        # Terms & Conditions
+│   ├── disclaimer/                   # Legal Disclaimer
+│   ├── accessibility-statement/      # GIGW 3.0 & WCAG 2.1 AA Screen Reader Access statement
+│   ├── security-policy/              # Vulnerability disclosure & security controls
+│   └── sitemap/                      # Human-readable HTML Sitemap
 ├── src/
 │   ├── components/
-│   │   ├── chatbot/                # Ishan AI Intercom widget, free model selector, Markdown & tool widgets
-│   │   ├── admin/                  # Custom GA4 + AI Token charts, animated donuts & ledger
-│   │   ├── legal/                  # Shared legal page shell
-│   │   ├── ui/                     # Skeletons, ScrollUxControls, ToastViewport, CustomSelect, CustomPagination, PreviewTooltip, LanguageSwitcher, AccessibilityMenu, Navbar, Footer
-│   │   └── *-section.jsx           # Hero, About, Skills, Experience, Projects, GitHub Activity, Architecture, Contact
-│   ├── context/                    # SitePreferencesProvider (route-aware 13-language DOM translator + GIGW a11y)
-│   ├── data/                       # resume.js, translations.js (13 languages in authentic native script)
-│   └── lib/                        # chat-models, chat-security, chat-tools, chat-store, admin-auth, network-intel, visitor-classifier, languages
+│   │   ├── chatbot/                  # Ishan AI widget, model selector, Markdown renderer, Q&A & agentic widgets
+│   │   ├── admin/                    # Custom GA4 + AI Token charts, animated donuts & ledger
+│   │   ├── legal/                    # Shared legal page shell
+│   │   ├── ui/                       # Skeletons, ScrollUxControls, ToastViewport, CustomSelect, CustomPagination, PreviewTooltip, LanguageSwitcher, AccessibilityMenu, Navbar, Footer
+│   │   └── *-section.jsx             # Hero, About, Skills, Experience, Projects, GitHub, Architecture, Exploring, FAQ, Contact
+│   ├── context/                      # SitePreferencesProvider (route-aware 13-language DOM translator, GIGW a11y & agentic listener)
+│   ├── data/                         # resume.js, translations.js (13 native-script dictionaries)
+│   └── lib/                          # chat-models, chat-security, chat-tools, chat-store, faq-data, portfolio-knowledge, admin-auth, network-intel, visitor-classifier, languages
 ├── scripts/
-│   └── compliance-security-scan.mjs # 40-check GIGW 3.0, VA/CA, SAST, Legal & Optimization Scanner
+│   └── compliance-security-scan.mjs  # 40-check GIGW 3.0, VA/CA, SAST, Legal & Optimization Scanner
 ├── docs/
-│   ├── ARCHITECTURE.md             # System architecture & Mermaid diagrams
-│   ├── DEPLOYMENT.md               # Environment variables, Vercel Blob setup & CI/CD guide
-│   └── portfolio-walkthrough.mp4   # Full HD 1280×720 portfolio walkthrough video
+│   ├── ARCHITECTURE.md               # System architecture & Mermaid diagrams
+│   ├── DEPLOYMENT.md                 # Environment variables, Vercel Blob setup & CI/CD guide
+│   └── portfolio-walkthrough.mp4     # Full HD 1280×720 portfolio walkthrough video
 ├── .github/
-│   ├── workflows/deploy.yml        # 6-job CI/CD pipeline
-│   ├── ISSUE_TEMPLATE/             # YAML Issue Forms (Bug, Feature, Security/A11y, Config)
-│   ├── PULL_REQUEST_TEMPLATE.md    # Structured PR verification checklist
-│   ├── dependabot.yml              # Weekly npm & GitHub Actions dependency updates
-│   └── CODEOWNERS                  # Repository ownership rules
+│   ├── workflows/deploy.yml          # 6-job CI/CD pipeline
+│   ├── ISSUE_TEMPLATE/               # YAML Issue Forms (Bug, Feature, Security/A11y, Config)
+│   ├── PULL_REQUEST_TEMPLATE.md      # Structured PR checklist
+│   ├── dependabot.yml                # Grouped dependency update rules
+│   └── CODEOWNERS                    # Code ownership rules
+├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── CODE_OF_CONDUCT.md
-└── CHANGELOG.md
+└── LICENSE
 ```
+
+</details>
 
 ---
 
-## Getting Started (Local Development)
+## Getting Started
+
+### Prerequisites
+
+- **Node.js** `>= 20.x`
+- **npm** `>= 10.x`
+
+### Installation
 
 ```bash
-# 1. Clone and install dependencies
 git clone https://github.com/Ishan96Dev/ishan-portfolio.git
 cd ishan-portfolio
 npm ci
+```
 
-# 2. (Optional) Create .env.local for live AI chat, 13-language translation & /admin
-# NVIDIA_API_KEY=nvapi-...
-# ADMIN_DASHBOARD_SECRET=your-strong-32-char-secret
-# ADMIN_ALLOWED_EMAILS=ishanrock1234@gmail.com,ishanchakraborty2496@gmail.com
+Create a `.env.local` file in the project root (see [Environment Variables](#environment-variables) below), then start the development server:
 
-# 3. Start development server
+```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the portfolio and [http://localhost:3000/admin](http://localhost:3000/admin) for the owner dashboard. Without cloud storage keys, local dev safely persists to `.data/ishan-ai-logs.json` (gitignored).
+- Portfolio: [http://localhost:3000](http://localhost:3000)
+- Admin Dashboard: [http://localhost:3000/admin](http://localhost:3000/admin)
 
-Run the full quality, security, and compliance suite locally:
+*(Without cloud storage credentials, local development automatically persists analytics and chat logs to `.data/ishan-ai-logs.json`, which is gitignored.)*
 
-```bash
-npm run lint
-npm audit --audit-level=high
-npm run build
-npm run scan:compliance
-```
+### Environment Variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `NVIDIA_API_KEY` | Recommended | Enables live AI chat streaming, Reasoning models, AI quick prompts, and 13-language dynamic translation |
+| `ADMIN_DASHBOARD_SECRET` | Recommended | Strong 32+ character signing secret & passphrase for `/admin` |
+| `ADMIN_ALLOWED_EMAILS` | Recommended | Comma-separated owner emails authorized to sign in to `/admin` |
+| `BLOB_READ_WRITE_TOKEN` | Production | Auto-injected when attaching a **Private Vercel Blob** store for persistent cloud logs |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Optional | Alternative cloud storage backend via Upstash Redis |
+| `GITHUB_STORAGE_TOKEN` | Optional | Alternative cloud storage backend via Private GitHub Gist |
+| `GITHUB_TOKEN` | Optional | Raises GitHub REST API rate limits for live repository stats |
+
+### Available Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start Next.js 16 Turbopack development server |
+| `npm run build` | Create an optimized production build |
+| `npm run start` | Serve the production build locally |
+| `npm run lint` | Run ESLint across `app/` and `src/` |
+| `npm run scan:compliance` | Run the 40-check GIGW 3.0, VA/CA Security, SAST, Accessibility & Optimization scanner |
 
 ---
 
 ## Deployment
 
-This project is built for **Vercel SSR** with automatic production deployments on every push to `main` and preview URLs on Pull Requests.
+This project is architected for **Vercel SSR** with automatic production deployments from `main` and preview deployments on Pull Requests.
 
-### 1. Deploy to Vercel (Recommended)
-1. Go to [vercel.com/new](https://vercel.com/new) and import `Ishan96Dev/ishan-portfolio` (Vercel auto-detects **Next.js 16**).
-2. Attach **Persistent Cloud Storage** for `/admin` analytics, visitor visits, AI token logs, and chat history:
-   - Open your Vercel Project → **Storage** → **Create Database** → **Blob** (select **Private** access and Mumbai `bom1` or nearest region).
-   - Vercel automatically injects `BLOB_READ_WRITE_TOKEN` across Production, Preview, and Development environments.
-   - *(Optional alternatives supported automatically by [`src/lib/chat-store.js`](./src/lib/chat-store.js): **Upstash Redis** via `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or a **Private GitHub Gist** via `GITHUB_STORAGE_TOKEN`.)*
-3. Configure **Environment Variables** in **Vercel Project → Settings → Environment Variables**:
-   - `NVIDIA_API_KEY` — Free NVIDIA NIM API key (`nvapi-...`) for Ishan AI, 13-language translation, and AI quick prompts.
-   - `ADMIN_DASHBOARD_SECRET` — Strong 32+ character password/signing secret for `/admin`.
-   - `ADMIN_ALLOWED_EMAILS` — Comma-separated owner emails authorized to log in to `/admin`.
-   - `GITHUB_TOKEN` *(optional)* — Raises GitHub REST API rate limits for live repository stats.
-4. Click **Deploy**. To sync Vercel env vars to your local machine later:
+1. Import `Ishan96Dev/ishan-portfolio` at [vercel.com/new](https://vercel.com/new) (Next.js 16 is auto-detected).
+2. Attach **Persistent Cloud Storage**:
+   - Open your Vercel Project → **Storage** → **Create Database** → **Blob** (choose **Private** access and your nearest region, e.g., Mumbai `bom1`).
+   - Vercel automatically injects `BLOB_READ_WRITE_TOKEN` across Production, Preview, and Development.
+   - *(Alternatively, configure Upstash Redis or a Private GitHub Gist — [`src/lib/chat-store.js`](./src/lib/chat-store.js) auto-detects the active backend.)*
+3. Add the environment variables from the [table above](#environment-variables) under **Settings → Environment Variables**.
+4. Deploy. To pull Vercel environment variables locally later:
    ```bash
    npx -y vercel link --yes
    npx -y vercel env pull .env.local
    ```
 
-See [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) for the complete operational reference.
+For deeper operational instructions, see [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md).
 
 ---
 
 ## After Deployment
 
-Complete this post-deployment checklist whenever deploying to a new Vercel project or custom domain:
+Complete this checklist whenever deploying to a new Vercel project or custom domain:
 
-1. **Update Canonical & Metadata URLs** *(if your domain differs from `ishan-portfolio-blond.vercel.app`)*:
+1. **Update Canonical & Origin URLs** *(if using a domain other than `ishan-portfolio-blond.vercel.app`)*:
    - `metadataBase`, `openGraph.url`, `alternates.canonical`, and JSON-LD `url` in [`app/layout.jsx`](./app/layout.jsx)
    - `SITE_URL` in [`app/sitemap.js`](./app/sitemap.js) and [`app/robots.js`](./app/robots.js)
    - `Canonical:` URL in [`public/.well-known/security.txt`](./public/.well-known/security.txt)
    - Allowed origin domain check in [`src/lib/chat-security.js`](./src/lib/chat-security.js) (`validateOrigin`)
-2. **Verify Owner Admin Dashboard (`/admin`)**:
-   - Visit `/admin`, sign in with your authorized email and `ADMIN_DASHBOARD_SECRET`, and confirm the storage pill reads **`Vercel Blob (Private)`** (or `Upstash Redis`).
-   - If automated cloud preview crawlers hit the site during initial build, click **Purge Bots** in the Analytics toolbar to keep visitor records clean.
-3. **Verify Live AI & 13-Language Translation**:
-   - Switch the header Language dropdown to Hindi (`हिन्दी`) and Urdu (`اردو` RTL) across `/` and `/privacy-policy` to confirm full native-script rendering and `0px` horizontal overflow.
-   - Open Ishan AI, switch between the 4 free NVIDIA NIM models, and confirm smooth streaming + accurate model attribution in `/admin`.
-4. **Verify Security & CI/CD Gates**:
-   - Confirm all 6 jobs in **GitHub Actions** pass green (Build & Lint, `npm audit`, Trivy, Gitleaks, 40-check GIGW/VA/CA Scanner, and `pa11y-ci` WCAG 2.1 AA).
+2. **Verify Owner Admin Portal (`/admin`)**:
+   - Sign in with your authorized email + `ADMIN_DASHBOARD_SECRET` and confirm the storage pill shows **`Vercel Blob (Private)`** (or your chosen cloud store).
+   - Click **Purge Bots** in the Analytics toolbar if initial preview crawlers were logged during deployment.
+3. **Verify AI Models, Agentic Actions & 13 Languages**:
+   - Switch the header Language dropdown to Hindi (`हिन्दी`) and Urdu (`اردو` RTL) across `/` and `/privacy-policy` to confirm full native-script translation and `0px` horizontal overflow.
+   - Open Ishan AI, test Reasoning & Instant models, trigger a live UI action (e.g., *"Filter skills to AI/ML"*), and confirm exact model telemetry in `/admin`.
+4. **Verify CI/CD & Vercel Observability**:
+   - Confirm all 6 GitHub Actions jobs pass green (`Build & Lint`, `npm audit`, `Trivy`, `Gitleaks`, `GIGW/VA/CA Scanner`, `pa11y-ci`).
    - Enable **Vercel Analytics** and **Speed Insights** in your Vercel Project dashboard.
 
 ---
 
 ## Customization
 
-| What to Customize | File(s) to Edit |
+| Area | File(s) to Update |
 | --- | --- |
-| **Personal Bio, Experience, Projects & Skills** | [`src/data/resume.js`](./src/data/resume.js) and [`src/lib/portfolio-knowledge.js`](./src/lib/portfolio-knowledge.js) *(keeps Ishan AI & portfolio cards in sync)* |
-| **13-Language Static UI Strings & Native Names** | [`src/data/translations.js`](./src/data/translations.js) and [`src/lib/languages.js`](./src/lib/languages.js) |
-| **Free NVIDIA NIM Chat Models** | [`src/lib/chat-models.js`](./src/lib/chat-models.js) *(update `CHAT_MODELS`, `DEFAULT_CHAT_MODEL`, and `enableThinking`)* |
-| **Chatbot Guardrails, Tools & Prompts** | [`src/lib/chat-security.js`](./src/lib/chat-security.js), [`src/lib/chat-tools.js`](./src/lib/chat-tools.js), and [`app/api/chat/prompts/route.js`](./app/api/chat/prompts/route.js) |
-| **SEO, Open Graph, Twitter & JSON-LD** | [`app/layout.jsx`](./app/layout.jsx), [`app/sitemap.js`](./app/sitemap.js), and [`app/robots.js`](./app/robots.js) |
-| **Theme Colors, Scrollbar & Skeleton Shimmer** | [`app/globals.css`](./app/globals.css) and [`tailwind.config.js`](./tailwind.config.js) |
-| **Profile Photo, Admin Icon & Project Snapshots** | Replace `src/assets/profile1.jpeg`, `public/admin-icon.jpeg`, `src/assets/logos/*`, and `src/assets/*.png`; update PDF at `public/Ishan_Chakraborty_Resume.pdf` |
-| **Admin Authorized Emails & Bot Rules** | `ADMIN_ALLOWED_EMAILS` env var, [`src/lib/admin-auth.js`](./src/lib/admin-auth.js), and [`src/lib/visitor-classifier.js`](./src/lib/visitor-classifier.js) |
-| **GIGW 3.0, VA/CA & WCAG Audit Rules** | [`scripts/compliance-security-scan.mjs`](./scripts/compliance-security-scan.mjs) and [`.pa11yci.json`](./.pa11yci.json) |
+| **Bio, Experience, Projects & Skills** | [`src/data/resume.js`](./src/data/resume.js) and [`src/lib/portfolio-knowledge.js`](./src/lib/portfolio-knowledge.js) |
+| **Dynamic FAQ Content & Categories** | [`src/lib/faq-data.js`](./src/lib/faq-data.js) and [`src/components/faq-section.jsx`](./src/components/faq-section.jsx) |
+| **13-Language UI Strings & Native Names** | [`src/data/translations.js`](./src/data/translations.js) and [`src/lib/languages.js`](./src/lib/languages.js) |
+| **Chat Models & Reasoning Presets** | [`src/lib/chat-models.js`](./src/lib/chat-models.js) |
+| **Agentic Tools, Clarifying Q&A & Guardrails** | [`src/lib/chat-tools.js`](./src/lib/chat-tools.js), [`src/lib/chat-security.js`](./src/lib/chat-security.js), and [`src/components/chatbot/chat-widgets.jsx`](./src/components/chatbot/chat-widgets.jsx) |
+| **SEO, Open Graph & Sitemap** | [`app/layout.jsx`](./app/layout.jsx), [`app/sitemap.js`](./app/sitemap.js), and [`app/robots.js`](./app/robots.js) |
+| **Theme Tokens, Scrollbars & Skeletons** | [`app/globals.css`](./app/globals.css) and [`tailwind.config.js`](./tailwind.config.js) |
+| **Assets & Resume PDF** | `src/assets/profile1.jpeg`, `public/admin-icon.jpeg`, `src/assets/logos/*`, `src/assets/*.webp`, and `public/Ishan_Chakraborty_Resume.pdf` |
+| **Admin Auth & Bot Classification** | `ADMIN_ALLOWED_EMAILS`, [`src/lib/admin-auth.js`](./src/lib/admin-auth.js), and [`src/lib/visitor-classifier.js`](./src/lib/visitor-classifier.js) |
+| **Compliance & Accessibility Audit Rules** | [`scripts/compliance-security-scan.mjs`](./scripts/compliance-security-scan.mjs) and [`.pa11yci.json`](./.pa11yci.json) |
 
 ---
 
 ## Documentation
 
-- [**System Architecture**](./docs/ARCHITECTURE.md) — AI streaming pipeline, cloud storage topology, bot classification & security layers
-- [**Deployment & Operations Guide**](./docs/DEPLOYMENT.md) — Vercel setup, Private Blob storage, environment variables & CI/CD gates
-- [**Changelog (`v1.0.1`)**](./CHANGELOG.md) — Complete release history and feature breakdown
-- [**Contributing Guidelines**](./CONTRIBUTING.md) — Coding standards, accessibility guardrails & PR workflow
-- [**Security Policy**](./SECURITY.md) — Vulnerability disclosure process & defense-in-depth controls
+- [**System Architecture**](./docs/ARCHITECTURE.md) — AI streaming pipeline, storage topology, bot classification & security layers
+- [**Deployment & Operations Guide**](./docs/DEPLOYMENT.md) — Vercel setup, Private Blob storage, env vars & CI/CD gates
+- [**Changelog**](./CHANGELOG.md) — Release history and detailed feature notes
+- [**Contributing Guidelines**](./CONTRIBUTING.md) — Coding standards, accessibility checks & PR workflow
+- [**Security Policy**](./SECURITY.md) — Vulnerability disclosure and defense-in-depth controls
 - [**Code of Conduct**](./CODE_OF_CONDUCT.md) — Community standards
+
+---
+
+## Contributing
+
+Contributions, issues, and feature requests are welcome. Please review [`CONTRIBUTING.md`](./CONTRIBUTING.md) and ensure `npm run lint`, `npm run build`, and `npm run scan:compliance` pass before opening a Pull Request.
+
+---
+
+## License
+
+Distributed under the **MIT License**. See [`LICENSE`](./LICENSE) for details.
 
 ---
 
 ## Contact
 
 - **Email:** [ishanchakraborty2496@gmail.com](mailto:ishanchakraborty2496@gmail.com)
-- **LinkedIn:** [Ishan Chakraborty](https://www.linkedin.com/in/ishan-chakraborty-0085571a1)
+- **LinkedIn:** [linkedin.com/in/ishan-chakraborty-0085571a1](https://www.linkedin.com/in/ishan-chakraborty-0085571a1)
 - **GitHub:** [@Ishan96Dev](https://github.com/Ishan96Dev)
-- **Live Site:** [ishan-portfolio-blond.vercel.app](https://ishan-portfolio-blond.vercel.app/)
-
----
-
-**Built by [Ishan Chakraborty](https://github.com/Ishan96Dev)**
+- **Portfolio:** [ishan-portfolio-blond.vercel.app](https://ishan-portfolio-blond.vercel.app/)
