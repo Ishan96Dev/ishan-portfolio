@@ -130,10 +130,24 @@ function ExperienceCard({ exp, index }) {
                                         {exp.companyInfo.industry}
                                     </span>
                                     {exp.companyInfo.headquarters && (
-                                        <span className="inline-flex items-center gap-1 text-neutral-400">
-                                            <MapPin size={12} className="text-neutral-500 flex-shrink-0" aria-hidden="true" />
-                                            {exp.companyInfo.headquarters}
-                                        </span>
+                                        <PreviewTooltip
+                                            variant="location"
+                                            title={`${exp.company} — HQ`}
+                                            locationQuery={`${exp.company}, ${exp.companyInfo.headquarters}`}
+                                            badge={exp.companyInfo.headquarters}
+                                            description={exp.companyInfo.overview}
+                                        >
+                                            <a
+                                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${exp.company}, ${exp.companyInfo.headquarters}`)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                aria-label={`View ${exp.company} location (${exp.companyInfo.headquarters}) on Google Maps`}
+                                                className="inline-flex items-center gap-1 text-neutral-400 hover:text-teal-300 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-teal-400 rounded"
+                                            >
+                                                <MapPin size={12} className="text-teal-400/80 flex-shrink-0" aria-hidden="true" />
+                                                <span className="hover:underline underline-offset-2">{exp.companyInfo.headquarters}</span>
+                                            </a>
+                                        </PreviewTooltip>
                                     )}
                                 </div>
                                 {exp.companyInfo.website && (

@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { resumeData } from '@/data/resume';
-import { Mail, ShieldCheck } from 'lucide-react';
+import { ExternalLink, Mail, ShieldCheck } from 'lucide-react';
 import { useSitePreferences } from '@/context/site-preferences-context';
+import { PreviewTooltip } from '@/components/ui/preview-tooltip';
 
 export function Footer() {
     const { t } = useSitePreferences();
@@ -160,25 +161,46 @@ export function Footer() {
                                     <span>{resumeData.phone}</span>
                                 </a>
                             </li>
-                            <li className="inline-flex items-center gap-2.5">
-                                <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    width="14"
-                                    height="14"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    className="shrink-0 text-teal-400/80"
-                                    aria-hidden="true"
-                                    focusable="false"
+                            <li className="min-w-0">
+                                <PreviewTooltip
+                                    variant="location"
+                                    side="top"
+                                    title={resumeData.location}
+                                    locationQuery={resumeData.locationQuery || `${resumeData.location}, India`}
+                                    mapsUrl={resumeData.locationMapUrl}
+                                    coordinates={resumeData.locationCoords}
+                                    timezone={resumeData.locationTimezone}
+                                    badge="Mumbai, IN"
+                                    description="Financial & tech hub of India — open to Mumbai hybrid & global remote collaborations."
                                 >
-                                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                                    <circle cx="12" cy="10" r="3" />
-                                </svg>
-                                <span>{resumeData.location}</span>
+                                    <a
+                                        href={resumeData.locationMapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(resumeData.location)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label={`View ${resumeData.location} on Google Maps (opens in new tab)`}
+                                        className="hover:text-primary transition-colors inline-flex items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded"
+                                    >
+                                        <svg
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            width="14"
+                                            height="14"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="2"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            className="shrink-0 text-teal-400/80 group-hover:text-teal-300 transition-colors"
+                                            aria-hidden="true"
+                                            focusable="false"
+                                        >
+                                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                                            <circle cx="12" cy="10" r="3" />
+                                        </svg>
+                                        <span className="underline-offset-4 group-hover:underline">{resumeData.location}</span>
+                                        <ExternalLink size={11} className="shrink-0 opacity-60 group-hover:opacity-100 text-teal-400 transition-opacity" aria-hidden="true" />
+                                    </a>
+                                </PreviewTooltip>
                             </li>
                         </ul>
                     </div>

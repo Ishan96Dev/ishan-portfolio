@@ -129,28 +129,37 @@ MANDATORY RULES:
 3. Translate full long paragraphs completely and accurately without truncating or skipping any sentence.`;
 
     const callBatchModel = async (items, modelId) => {
-        const res = await fetch(NVIDIA_URL, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                model: modelId,
-                max_tokens: 4096,
-                temperature: 0.15,
-                stream: false,
-                chat_template_kwargs: { enable_thinking: false },
-                messages: [
-                    { role: 'system', content: systemPrompt },
-                    { role: 'user', content: JSON.stringify(items) },
-                ],
-            }),
-            signal: AbortSignal.timeout(22000),
-        });
-        if (!res.ok) return null;
-        const json = await res.json();
-        return parseJsonArray(json?.choices?.[0]?.message?.content || '', items.length);
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const res = await fetch(NVIDIA_URL, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    model: modelId,
+                    max_tokens: 4096,
+                    temperature: 0.15,
+                    stream: false,
+                    chat_template_kwargs: { enable_thinking: false },
+                    messages: [
+                        { role: 'system', content: systemPrompt },
+                        { role: 'user', content: JSON.stringify(items) },
+                    ],
+                }),
+                signal: AbortSignal.timeout(22000),
+            });
+            if (res.ok) {
+                const json = await res.json();
+                return parseJsonArray(json?.choices?.[0]?.message?.content || '', items.length);
+            }
+            if (attempt === 0 && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429)) {
+                await new Promise((r) => setTimeout(r, 350));
+                continue;
+            }
+            return null;
+        }
+        return null;
     };
 
     const translateWithRecovery = async (items) => {

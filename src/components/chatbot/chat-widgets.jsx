@@ -551,9 +551,25 @@ function ContactCardWidget({ name, email, location, resumeUrl, githubUrl, linked
             <div className="flex items-center justify-between gap-2">
                 <div>
                     <p className="text-xs font-bold text-neutral-100">{name}</p>
-                    <p className="text-[11px] text-neutral-400 inline-flex items-center gap-1">
-                        <MapPin size={10} className="text-teal-400" /> {location}
-                    </p>
+                    <PreviewTooltip
+                        variant="location"
+                        title={location}
+                        locationQuery={location}
+                        coordinates="19.0760° N, 72.8777° E"
+                        timezone="IST (UTC+5:30)"
+                        badge="Google Maps"
+                        description="Click to open Ishan's base location in Google Maps."
+                    >
+                        <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] text-neutral-400 hover:text-teal-300 inline-flex items-center gap-1 transition-colors"
+                        >
+                            <MapPin size={10} className="text-teal-400" />
+                            <span className="hover:underline underline-offset-2">{location}</span>
+                        </a>
+                    </PreviewTooltip>
                 </div>
                 <a
                     href={resumeUrl}

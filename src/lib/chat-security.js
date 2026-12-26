@@ -164,6 +164,7 @@ export function validateChatPayload(body) {
     const lastUserText = cleaned[cleaned.length - 1]?.content || '';
     const detectedInputLanguage = detectLanguageFromText(lastUserText, language);
     const model = normalizeChatModel(body.model);
+    const enableReasoning = typeof body.enableReasoning === 'boolean' ? body.enableReasoning : null;
 
     return {
         ok: true,
@@ -173,6 +174,7 @@ export function validateChatPayload(body) {
         language,
         detectedInputLanguage,
         model,
+        enableReasoning,
     };
 }
 

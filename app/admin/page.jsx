@@ -747,11 +747,11 @@ export default function AdminDashboardPage() {
         <div className="min-h-screen bg-[#07090d] text-neutral-100 flex flex-col">
             {/* Full-Width Sticky Top Command Bar */}
             <header className="sticky top-0 z-30 border-b border-neutral-800/90 bg-[#07090d]/95 backdrop-blur-md">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3 min-w-0">
                         <Link
                             href="/"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-neutral-900/90 border border-neutral-800 text-xs font-medium text-neutral-300 hover:text-teal-300 hover:border-teal-500/40 transition-colors shrink-0"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-900/90 border border-neutral-800 text-xs font-medium text-neutral-300 hover:text-teal-300 hover:border-teal-500/40 transition-colors shrink-0"
                         >
                             <ArrowLeft size={13} />
                             <span className="hidden sm:inline">Portfolio</span>
@@ -785,8 +785,8 @@ export default function AdminDashboardPage() {
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
-                        <div className="hidden xl:flex items-center gap-2 mr-1">
+                    <div className="flex items-center gap-3 shrink-0">
+                        <div className="hidden xl:flex items-center gap-2">
                             {adminEmail && (
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-medium text-emerald-300 whitespace-nowrap">
                                     <ShieldCheck size={12} />
@@ -808,6 +808,8 @@ export default function AdminDashboardPage() {
                                 </button>
                             )}
                         </div>
+
+                        <span className="hidden xl:block h-5 w-px bg-neutral-800/90 shrink-0" aria-hidden="true" />
 
                         <div className="flex items-center gap-2 flex-nowrap shrink-0">
                             <LanguageSwitcher compact />
@@ -842,7 +844,7 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="xl:hidden border-t border-neutral-800/70 bg-[#0a0d14]">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center gap-2">
+                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center gap-2">
                         {adminEmail && (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-medium text-emerald-300">
                                 <ShieldCheck size={11} />
@@ -868,9 +870,9 @@ export default function AdminDashboardPage() {
             </header>
 
             {/* Main Dashboard Body */}
-            <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+            <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7 space-y-6">
                 {data?.storageMode === 'local_json' && (
-                    <div className="flex items-start sm:items-center gap-3 px-4 py-3 rounded-xl bg-teal-500/[0.06] border border-teal-500/20 text-xs text-neutral-300">
+                    <div className="flex items-start sm:items-center gap-3 px-4 py-3.5 rounded-2xl bg-teal-500/[0.06] border border-teal-500/20 text-xs text-neutral-300">
                         <Info size={15} className="text-teal-400 shrink-0 mt-0.5 sm:mt-0" />
                         <p className="leading-relaxed">
                             Currently using local storage (<code className="text-teal-300 font-mono">.data/</code>). Connect{' '}
@@ -883,15 +885,15 @@ export default function AdminDashboardPage() {
 
                 {/* Top 6-Column Overview KPI Strip (hidden when on Analytics tab since Analytics renders its own date-scoped GA4 KPI strip!) */}
                 {tab !== 'analytics' && (
-                    <section aria-label="Dashboard summary metrics" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
+                    <section aria-label="Dashboard summary metrics" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
                         {metricCards.map((card) => {
                             const Icon = card.icon;
                             return (
                                 <div
                                     key={card.label}
-                                    className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 hover:border-neutral-700 transition-colors p-4 flex flex-col justify-between gap-3"
+                                    className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 hover:border-neutral-700 transition-colors p-4 sm:p-5 flex flex-col justify-between gap-3 min-w-0"
                                 >
-                                    <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center justify-between gap-2 min-w-0">
                                         <span className="text-xs font-medium text-neutral-400 truncate">
                                             {card.label}
                                         </span>
@@ -918,7 +920,7 @@ export default function AdminDashboardPage() {
                                             <p className="text-[11px] text-neutral-500">Helpful vs. Needs work</p>
                                         </div>
                                     ) : (
-                                        <div className="space-y-0.5">
+                                        <div className="space-y-0.5 min-w-0">
                                             <p className="text-2xl font-bold tracking-tight text-neutral-100 tabular-nums">
                                                 {card.value}
                                             </p>
@@ -931,12 +933,12 @@ export default function AdminDashboardPage() {
                     </section>
                 )}
 
-                {/* Unified 6-Tab Navigation + Global Search Toolbar */}
-                <section className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 p-2.5 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-2.5">
+                {/* Unified 6-Tab Navigation + Global Search Toolbar (Overflow-proof across all viewports & languages) */}
+                <section className="rounded-2xl bg-[#0c1018] border border-neutral-800/90 p-3 sm:p-4 shadow-[0_8px_28px_rgba(0,0,0,0.28)] flex flex-wrap items-center justify-between gap-3">
                     <div
                         role="tablist"
                         aria-label="Admin dashboard sections"
-                        className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap xl:flex-nowrap lg:items-center gap-1.5"
+                        className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto min-w-0"
                     >
                         {tabs.map((t) => {
                             const Icon = t.icon;
@@ -948,10 +950,10 @@ export default function AdminDashboardPage() {
                                     role="tab"
                                     aria-selected={active}
                                     onClick={() => setTab(t.id)}
-                                    className={`inline-flex items-center justify-between lg:justify-start gap-1.5 px-2.5 lg:px-3 py-2 rounded-xl text-[11.5px] lg:text-xs font-medium whitespace-nowrap transition-colors border ${
+                                    className={`inline-flex items-center justify-between sm:justify-start gap-2 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-all border min-w-0 ${
                                         active
-                                            ? 'bg-teal-500/15 text-teal-300 border-teal-500/35 shadow-sm'
-                                            : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/[0.03] border-transparent bg-neutral-950/40 lg:bg-transparent'
+                                            ? 'bg-teal-500/15 text-teal-300 border-teal-500/35 shadow-[0_0_16px_rgba(20,184,166,0.12)]'
+                                            : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/[0.035] border-transparent bg-neutral-950/50 sm:bg-transparent'
                                     }`}
                                 >
                                     <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -959,7 +961,7 @@ export default function AdminDashboardPage() {
                                         <span className="truncate">{t.label}</span>
                                     </span>
                                     <span
-                                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold tabular-nums shrink-0 ${
+                                        className={`px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold tabular-nums shrink-0 ${
                                             active
                                                 ? 'bg-teal-500/25 text-teal-200'
                                                 : 'bg-neutral-900 text-neutral-500'
@@ -972,11 +974,19 @@ export default function AdminDashboardPage() {
                         })}
                     </div>
 
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full 2xl:w-auto 2xl:min-w-[340px]">
-                        <div className="relative flex-1">
+                    <div
+                        className={`flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full sm:w-auto sm:flex-1 min-w-0 max-w-full ${
+                            tab === 'visits'
+                                ? 'sm:min-w-[480px]'
+                                : tab === 'feedback'
+                                  ? 'sm:min-w-[420px]'
+                                  : 'sm:min-w-[260px]'
+                        }`}
+                    >
+                        <div className="relative flex-1 min-w-[200px]">
                             <Search
                                 size={14}
-                                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500"
+                                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500"
                             />
                             <input
                                 type="search"
@@ -988,7 +998,7 @@ export default function AdminDashboardPage() {
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
                                 placeholder="Filter visitors, AI models, pages, IPs…"
-                                className="w-full pl-9 pr-8 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60 transition-colors"
+                                className="w-full pl-9 pr-8 py-2 rounded-xl bg-neutral-950/95 border border-neutral-800 hover:border-neutral-700 text-xs text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60 focus:ring-2 focus:ring-teal-500/15 transition-all"
                             />
                             {query && (
                                 <button
@@ -1002,7 +1012,7 @@ export default function AdminDashboardPage() {
                             )}
                         </div>
                         {tab === 'visits' && (
-                            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto shrink-0">
                                 <div className="flex-1 sm:w-48">
                                     <CustomSelect
                                         ariaLabel="Filter portfolio visits"
@@ -1023,7 +1033,7 @@ export default function AdminDashboardPage() {
                                         type="button"
                                         disabled={purgingBots}
                                         onClick={handlePurgeBots}
-                                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 whitespace-nowrap transition-colors"
+                                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 whitespace-nowrap transition-colors"
                                     >
                                         <Trash2 size={12} />
                                         {purgingBots ? 'Purging…' : `Purge ${botVisitsCount} Bots`}
@@ -1032,7 +1042,7 @@ export default function AdminDashboardPage() {
                             </div>
                         )}
                         {tab === 'feedback' && (
-                            <div className="w-full sm:w-40 shrink-0">
+                            <div className="w-full sm:w-44 shrink-0">
                                 <CustomSelect
                                     ariaLabel="Filter by rating"
                                     value={ratingFilter}
@@ -1084,8 +1094,8 @@ export default function AdminDashboardPage() {
                                 </div>
                             </div>
                         ) : (
-                            <div className="space-y-4">
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div className="space-y-5">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                                 {slicePaginated(filteredVisits, 'visits').items.map((v) => {
                                     const idMeta = formatVisitorDisplayIdentity(v);
                                     const DeviceIcon = v.deviceType === 'Mobile' ? Smartphone : Laptop;
@@ -1395,8 +1405,8 @@ export default function AdminDashboardPage() {
                                 </div>
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                                <div className="lg:col-span-5 rounded-2xl border border-neutral-800/90 bg-[#0c1018] overflow-hidden">
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                                <div className="lg:col-span-5 rounded-2xl border border-neutral-800/90 bg-[#0c1018] overflow-hidden min-w-0">
                                     <div className="px-4 py-3 border-b border-neutral-800/80 bg-[#0e131d]/70 flex items-center justify-between">
                                         <span className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
                                             Threads ({filteredConversations.length})
@@ -1508,8 +1518,9 @@ export default function AdminDashboardPage() {
                                             );
                                         })}
                                     </div>
-                                    <div className="p-2.5 border-t border-neutral-800/80 bg-[#0a0e16]">
+                                    <div className="p-3 border-t border-neutral-800/80 bg-[#0a0e16]">
                                         <CustomPagination
+                                            compact
                                             ariaLabel="Conversations pagination"
                                             totalItems={filteredConversations.length}
                                             page={pagesState.conversations.page}
@@ -1521,7 +1532,7 @@ export default function AdminDashboardPage() {
                                     </div>
                                 </div>
 
-                                <div className="hidden lg:block lg:col-span-7 rounded-2xl border border-neutral-800/90 bg-[#0c1018] overflow-hidden sticky top-20">
+                                <div className="hidden lg:block lg:col-span-7 rounded-2xl border border-neutral-800/90 bg-[#0c1018] overflow-hidden sticky top-20 min-w-0">
                                     <ConversationTurns
                                         conversation={activeConversation}
                                         copyText={copyText}
@@ -1550,8 +1561,8 @@ export default function AdminDashboardPage() {
                                 </div>
                             </div>
                         ) : (
-                            <div className="space-y-4">
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div className="space-y-5">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                                 {slicePaginated(filteredVisitors, 'visitors').items.map((v) => {
                                     const usedBot = Boolean(v.usedChatbot || (v.sessions && v.sessions.length > 0));
                                     const firstSess = (v.sessions || [])[0];
@@ -1702,8 +1713,8 @@ export default function AdminDashboardPage() {
                                 </div>
                             </div>
                         ) : (
-                            <div className="space-y-4">
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div className="space-y-5">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                                 {slicePaginated(filteredEnquiries, 'enquiries').items.map((e) => (
                                     <div
                                         key={e.id}
@@ -1800,8 +1811,8 @@ export default function AdminDashboardPage() {
                                 </div>
                             </div>
                         ) : (
-                            <div className="space-y-4">
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div className="space-y-5">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                                 {slicePaginated(filteredFeedback, 'feedback').items.map((f) => (
                                     <div
                                         key={f.id}
