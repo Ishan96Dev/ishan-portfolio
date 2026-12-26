@@ -12,6 +12,7 @@ import {
     Sparkles,
     Type,
     Wand2,
+    Zap,
 } from 'lucide-react';
 import { CHAT_MODELS, getChatModelMeta } from '@/lib/chat-models';
 
@@ -20,11 +21,12 @@ const FILTER_TABS = [
     { id: 'reasoning', label: 'Reasoning', icon: BrainCircuit },
     { id: 'multimodal', label: 'Multimodal', icon: Layers },
     { id: 'text', label: 'Text', icon: Type },
+    { id: 'instant', label: 'Fast', icon: Zap },
 ];
 
 /**
  * Modern categorized & searchable AI Model Selector for Ishan AI Chatbot.
- * Strictly lists live, verified Reasoning, Multimodal, and Text/Code agentic models.
+ * Lists Reasoning, Multimodal, and Text/Code agentic models (no TTS/STT models).
  */
 export function ChatModelSelector({ value, onChange, disabled = false }) {
     const [open, setOpen] = useState(false);
@@ -59,10 +61,12 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
             if (filter === 'reasoning' && !m.isReasoning) return false;
             if (filter === 'multimodal' && m.category !== 'multimodal') return false;
             if (filter === 'text' && m.category !== 'text') return false;
+            if (filter === 'instant' && m.tier !== 'instant') return false;
             if (!q) return true;
             const keywords = [
                 m.isReasoning ? 'reasoning thinking thought' : '',
                 m.isAgentic ? 'agentic tools actions' : '',
+                m.tier === 'instant' ? 'fast instant' : 'on-demand',
             ].join(' ');
             return `${m.label} ${m.modality} ${m.badge} ${m.description} ${keywords}`
                 .toLowerCase()
@@ -76,6 +80,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
             reasoning: CHAT_MODELS.filter((m) => m.isReasoning).length,
             multimodal: CHAT_MODELS.filter((m) => m.category === 'multimodal').length,
             text: CHAT_MODELS.filter((m) => m.category === 'text').length,
+            instant: CHAT_MODELS.filter((m) => m.tier === 'instant').length,
         }),
         []
     );
@@ -128,7 +133,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.97 }}
                         transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.7 }}
-                        className="absolute top-full -left-16 sm:-left-14 mt-2 z-[170] w-[314px] sm:w-[338px] max-w-[calc(100vw-2rem)] rounded-2xl border border-neutral-700/90 bg-[#0b0f17]/98 backdrop-blur-xl p-2 shadow-[0_24px_64px_rgba(0,0,0,0.94)] ring-1 ring-teal-500/20 space-y-2"
+                        className="absolute top-full -left-16 sm:-left-14 mt-2 z-[170] w-[314px] sm:w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-neutral-700/90 bg-[#0b0f17]/98 backdrop-blur-xl p-2 shadow-[0_24px_64px_rgba(0,0,0,0.94)] ring-1 ring-teal-500/20 space-y-2"
                     >
                         {/* Header */}
                         <div className="px-1.5 pt-0.5 flex items-center justify-between gap-2">
@@ -152,7 +157,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                 type="search"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search models (Reasoning, Inkling, Laguna…)"
+                                placeholder="Search (GLM, Kimi, Step 5, MiniMax, Inkling…)"
                                 aria-label="Search AI models"
                                 className="w-full pl-7 pr-2.5 py-1.5 rounded-xl bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                             />
@@ -208,6 +213,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                             ) : (
                                 filteredModels.map((m) => {
                                     const selected = m.id === active.id;
+                                    const isInstant = m.tier === 'instant';
                                     return (
                                         <button
                                             key={m.id}
@@ -229,8 +235,10 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                             <div className="min-w-0 space-y-0.5 flex-1">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                     <span
-                                                        title="Verified live low-latency model"
-                                                        className="w-1.5 h-1.5 rounded-full shrink-0 bg-emerald-400"
+                                                        title={isInstant ? 'Low-latency instant model' : 'On-demand high-capacity model'}
+                                                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                            isInstant ? 'bg-emerald-400' : 'bg-amber-400/85'
+                                                        }`}
                                                         aria-hidden="true"
                                                     />
                                                     <span className="text-[11.5px] font-semibold leading-tight truncate">
@@ -280,15 +288,21 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                             )}
                         </div>
 
-                        {/* Agentic & Live Status Footer */}
+                        {/* Agentic & Execution Status Footer */}
                         <div className="pt-1.5 border-t border-neutral-800/90 px-1 flex items-center justify-between gap-2 text-[9.5px] text-neutral-400">
                             <span className="inline-flex items-center gap-1">
                                 <Wand2 size={10} className="text-teal-400 shrink-0" aria-hidden="true" />
-                                <span>Agentic UI &amp; Tool Actions</span>
+                                <span>Strictly Selected · No Auto-Switch</span>
                             </span>
-                            <span className="inline-flex items-center gap-1 text-emerald-300/90 shrink-0">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                All Live · Strictly Selected
+                            <span className="inline-flex items-center gap-1.5 shrink-0">
+                                <span className="inline-flex items-center gap-1 text-emerald-300/90">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                    Fast
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-amber-300/90">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400/85" />
+                                    On-Demand
+                                </span>
                             </span>
                         </div>
                     </motion.div>
