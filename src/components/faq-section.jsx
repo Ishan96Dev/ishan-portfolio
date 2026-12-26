@@ -6,6 +6,7 @@ import {
     ChevronDown,
     Download,
     HelpCircle,
+    Loader2,
     Search,
     Sparkles,
     X,
@@ -14,25 +15,174 @@ import {
 import { FAQ_CATEGORIES, getDynamicFaqs } from '@/lib/faq-data';
 import { useSitePreferences } from '@/context/site-preferences-context';
 
+const FAQ_TR_CACHE_PREFIX = 'ishan_faq_tr_v2_';
+
+const CAT_LABEL_KEYS = {
+    all: 'faqCatAll',
+    career: 'faqCatCareer',
+    ai: 'faqCatAi',
+    projects: 'faqCatProjects',
+    hiring: 'faqCatHiring',
+};
+
+function readFaqTrCache(lang) {
+    if (typeof window === 'undefined' || lang === 'en') return {};
+    try {
+        const raw = window.localStorage.getItem(`${FAQ_TR_CACHE_PREFIX}${lang}`);
+        return raw ? JSON.parse(raw) : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveFaqTrCache(lang, map) {
+    if (typeof window === 'undefined' || lang === 'en') return;
+    try {
+        window.localStorage.setItem(`${FAQ_TR_CACHE_PREFIX}${lang}`, JSON.stringify(map));
+    } catch {
+        /* ignore storage quota */
+    }
+}
+
+function chunkTexts(items, maxItems = 8, maxChars = 1100) {
+    const chunks = [];
+    let cur = [];
+    let chars = 0;
+    for (const item of items) {
+        if (cur.length > 0 && (cur.length >= maxItems || chars + item.length > maxChars)) {
+            chunks.push(cur);
+            cur = [];
+            chars = 0;
+        }
+        cur.push(item);
+        chars += item.length;
+    }
+    if (cur.length > 0) chunks.push(cur);
+    return chunks;
+}
+
 export function FaqSection() {
     const shouldReduceMotion = useReducedMotion();
-    const { t } = useSitePreferences();
+    const { lang, t } = useSitePreferences();
 
     const allFaqs = useMemo(() => getDynamicFaqs(), []);
     const [activeCategory, setActiveCategory] = useState('all');
     const [query, setQuery] = useState('');
     const [openId, setOpenId] = useState(() => allFaqs[0]?.id || '');
     const [highlightedId, setHighlightedId] = useState('');
+    const [trMap, setTrMap] = useState({});
+    const [translatingFaqs, setTranslatingFaqs] = useState(false);
+
+    // Direct React-state translation for ALL 12 FAQ questions, answers & tags in priority parallel batches.
+    // Prevents accordion collapse/expand from reverting to English and makes FAQ translation instantaneous.
+    useEffect(() => {
+        if (lang === 'en') {
+            setTrMap({});
+            setTranslatingFaqs(false);
+            return;
+        }
+
+        let cancelled = false;
+        const controller = new AbortController();
+
+        const cached = readFaqTrCache(lang);
+        setTrMap({ ...cached });
+
+        // Collect all FAQ strings in priority order: open FAQ first, then all questions, tags, and remaining answers
+        const ordered = [];
+        const seen = new Set();
+        const pushStr = (s) => {
+            const clean = String(s || '').trim();
+            if (!clean || seen.has(clean)) return;
+            seen.add(clean);
+            ordered.push(clean);
+        };
+
+        const firstFaq = allFaqs[0];
+        if (firstFaq) {
+            pushStr(firstFaq.question);
+            pushStr(firstFaq.answer);
+            firstFaq.tags.forEach(pushStr);
+        }
+        for (const f of allFaqs) pushStr(f.question);
+        for (const f of allFaqs) f.tags.forEach(pushStr);
+        for (const f of allFaqs) pushStr(f.answer);
+
+        const missing = ordered.filter((s) => !cached[s]);
+        if (missing.length === 0) {
+            setTranslatingFaqs(false);
+            return;
+        }
+
+        setTranslatingFaqs(true);
+        const batches = chunkTexts(missing, 8, 1100);
+        const working = { ...cached };
+        let cursor = 0;
+
+        const runWorker = async () => {
+            while (!cancelled) {
+                const idx = cursor++;
+                if (idx >= batches.length) break;
+                const batch = batches[idx];
+                try {
+                    const res = await fetch('/api/translate', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ language: lang, texts: batch }),
+                        signal: controller.signal,
+                    });
+                    if (!res.ok) continue;
+                    const json = await res.json();
+                    const map = json?.translations || {};
+                    let changed = false;
+                    for (const [k, v] of Object.entries(map)) {
+                        if (v && v !== k) {
+                            working[k] = v;
+                            changed = true;
+                        }
+                    }
+                    if (changed && !cancelled) {
+                        saveFaqTrCache(lang, working);
+                        setTrMap({ ...working });
+                    }
+                } catch {
+                    /* ignore abort or single-batch error */
+                }
+            }
+        };
+
+        Promise.all(Array.from({ length: Math.min(4, batches.length) }, () => runWorker())).finally(() => {
+            if (!cancelled) setTranslatingFaqs(false);
+        });
+
+        return () => {
+            cancelled = true;
+            controller.abort();
+        };
+    }, [lang, allFaqs]);
+
+    const localizedFaqs = useMemo(() => {
+        if (lang === 'en') return allFaqs;
+        return allFaqs.map((item) => ({
+            ...item,
+            displayQuestion: trMap[item.question] || item.question,
+            displayAnswer: trMap[item.answer] || item.answer,
+            displayTags: item.tags.map((tg) => trMap[tg] || tg),
+        }));
+    }, [allFaqs, lang, trMap]);
 
     const filteredFaqs = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return allFaqs.filter((item) => {
+        return localizedFaqs.filter((item) => {
             if (activeCategory !== 'all' && item.category !== activeCategory) return false;
             if (!q) return true;
-            const hay = `${item.question} ${item.answer} ${item.tags.join(' ')}`.toLowerCase();
+            const dQ = item.displayQuestion || item.question;
+            const dA = item.displayAnswer || item.answer;
+            const dT = (item.displayTags || item.tags).join(' ');
+            const hay = `${item.question} ${item.answer} ${item.tags.join(' ')} ${dQ} ${dA} ${dT}`.toLowerCase();
             return hay.includes(q);
         });
-    }, [allFaqs, activeCategory, query]);
+    }, [localizedFaqs, activeCategory, query]);
 
     // Listen for live agentic actions from Ishan AI (e.g., open_faq)
     useEffect(() => {
@@ -109,6 +259,7 @@ export function FaqSection() {
     return (
         <section
             id="faq"
+            data-no-translate
             aria-labelledby="faq-heading"
             className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 relative bg-neutral-950/90 overflow-hidden border-t border-white/[0.06]"
         >
@@ -134,8 +285,12 @@ export function FaqSection() {
                     className="text-center space-y-3 mb-10"
                 >
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-500/25 text-xs font-semibold text-teal-300">
-                        <HelpCircle size={13} aria-hidden="true" />
-                        <span>Live Portfolio Knowledge Base</span>
+                        {translatingFaqs ? (
+                            <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                        ) : (
+                            <HelpCircle size={13} aria-hidden="true" />
+                        )}
+                        <span>{translatingFaqs ? t('faqTranslating') : t('faqBadge')}</span>
                     </div>
                     <h2
                         id="faq-heading"
@@ -160,8 +315,8 @@ export function FaqSection() {
                             type="search"
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
-                            placeholder="Search FAQs (MDash, RAG, VAPT, Live Apps, Resume, Hiring…)"
-                            aria-label="Search frequently asked questions"
+                            placeholder={t('faqSearchPlaceholder')}
+                            aria-label={t('faqSearchPlaceholder')}
                             className="w-full pl-10 pr-10 py-3 rounded-2xl bg-[#0b1019]/90 border border-neutral-800 hover:border-neutral-700 focus:border-teal-500/60 focus:outline-none focus:ring-2 focus:ring-teal-500/20 text-sm text-neutral-100 placeholder:text-neutral-500 transition-all"
                         />
                         {query && (
@@ -179,7 +334,7 @@ export function FaqSection() {
                     <div
                         className="flex flex-wrap items-center justify-center gap-1.5"
                         role="tablist"
-                        aria-label="FAQ categories"
+                        aria-label={t('faqHeading')}
                     >
                         {FAQ_CATEGORIES.map((cat) => {
                             const isActive = activeCategory === cat.id;
@@ -187,6 +342,7 @@ export function FaqSection() {
                                 cat.id === 'all'
                                     ? allFaqs.length
                                     : allFaqs.filter((f) => f.category === cat.id).length;
+                            const catLabel = t(CAT_LABEL_KEYS[cat.id] || 'faqCatAll');
                             return (
                                 <button
                                     key={cat.id}
@@ -213,7 +369,7 @@ export function FaqSection() {
                                         />
                                     )}
                                     <span>
-                                        {cat.label}{' '}
+                                        {catLabel}{' '}
                                         <span className="opacity-70 font-mono text-[11px]">({count})</span>
                                     </span>
                                 </button>
@@ -226,7 +382,7 @@ export function FaqSection() {
                 {filteredFaqs.length === 0 ? (
                     <div className="rounded-2xl border border-neutral-800 bg-[#0b1019]/80 p-8 text-center space-y-3">
                         <p className="text-sm text-neutral-300">
-                            No FAQ directly matched &ldquo;{query}&rdquo;.
+                            {t('faqNoMatch')} &ldquo;{query}&rdquo;
                         </p>
                         <button
                             type="button"
@@ -234,7 +390,7 @@ export function FaqSection() {
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-teal-500 to-cyan-500 text-neutral-950 font-semibold text-xs hover:brightness-110 transition-all"
                         >
                             <Sparkles size={13} aria-hidden="true" />
-                            <span>Ask {t('brandAiName')} directly</span>
+                            <span>{t('faqAskDirect')}</span>
                         </button>
                     </div>
                 ) : (
@@ -244,6 +400,9 @@ export function FaqSection() {
                             const isHighlighted = highlightedId === item.id;
                             const panelId = `faq-panel-${item.id}`;
                             const btnId = `faq-btn-${item.id}`;
+                            const questionText = item.displayQuestion || item.question;
+                            const answerText = item.displayAnswer || item.answer;
+                            const tagsList = item.displayTags || item.tags;
 
                             return (
                                 <div
@@ -266,7 +425,7 @@ export function FaqSection() {
                                             className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-400"
                                         >
                                             <span className="text-sm sm:text-[15px] font-semibold text-neutral-100 leading-snug">
-                                                {item.question}
+                                                {questionText}
                                             </span>
                                             <ChevronDown
                                                 size={17}
@@ -292,14 +451,14 @@ export function FaqSection() {
                                             >
                                                 <div className="px-5 pb-5 pt-1 border-t border-neutral-800/70 space-y-3.5">
                                                     <p className="text-sm text-neutral-300 leading-relaxed pt-2">
-                                                        {item.answer}
+                                                        {answerText}
                                                     </p>
 
                                                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                                                         <div className="flex flex-wrap gap-1.5">
-                                                            {item.tags.map((tag) => (
+                                                            {tagsList.map((tag, ti) => (
                                                                 <span
-                                                                    key={tag}
+                                                                    key={`${item.id}-tag-${ti}`}
                                                                     className="text-[11px] px-2.5 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/20 text-teal-300/90 font-medium"
                                                                 >
                                                                     {tag}
@@ -323,17 +482,17 @@ export function FaqSection() {
                                                                     href={`#${item.sectionLink}`}
                                                                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/[0.04] border border-neutral-800 hover:border-neutral-700 text-neutral-300 hover:text-white text-xs font-medium transition-colors"
                                                                 >
-                                                                    <span>View Section</span>
+                                                                    <span>{t('faqViewSection')}</span>
                                                                     <ArrowUpRight size={12} aria-hidden="true" />
                                                                 </a>
                                                             )}
                                                             <button
                                                                 type="button"
-                                                                onClick={() => triggerAskAi(item.aiPrompt)}
+                                                                onClick={() => triggerAskAi(questionText)}
                                                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-200 hover:bg-teal-500/25 text-xs font-semibold transition-colors"
                                                             >
                                                                 <Sparkles size={12} aria-hidden="true" />
-                                                                <span>Ask {t('brandAiName')}</span>
+                                                                <span>{t('faqAskAi')}</span>
                                                             </button>
                                                         </div>
                                                     </div>

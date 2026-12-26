@@ -97,8 +97,8 @@ function shouldTranslateText(str) {
     if (NON_TRANSLATABLE_RE.test(trimmed)) return false;
     // Must contain at least 2 ASCII Latin letters (skip already-translated Indic/Urdu nodes!)
     if (!/[A-Za-z]{2,}/.test(trimmed)) return false;
-    // Preserve pure domain URLs (e.g., mseindia.com, katonic.ai)
-    if (!trimmed.includes(' ') && /^[a-z0-9-]+\.[a-z]{2,}(\.[a-z]{2,})?$/i.test(trimmed)) return false;
+    // Preserve pure website domain URLs (e.g., mseindia.com, katonic.ai) — NOT tech names like Next.js or Node.js!
+    if (!trimmed.includes(' ') && /^[a-z0-9-]+\.(com|org|net|io|ai|app|dev|in|gov|edu|co|xyz|me)(\.[a-z]{2,})?$/i.test(trimmed)) return false;
     return true;
 }
 
@@ -312,10 +312,34 @@ export function SitePreferencesProvider({ children }) {
                     }
                 };
 
+                // Prioritize visible/near-viewport strings FIRST so scrolled sections translate immediately
+                const vh = window.innerHeight || 800;
+                const prioritizedItems = [...workItems].sort((a, b) => {
+                    const ra = a.node.parentElement?.getBoundingClientRect?.();
+                    const rb = b.node.parentElement?.getBoundingClientRect?.();
+                    const da = ra ? Math.abs(ra.top - vh * 0.35) : 99999;
+                    const db = rb ? Math.abs(rb.top - vh * 0.35) : 99999;
+                    return da - db;
+                });
+                const prioritizedMissing = [];
+                const seenMissing = new Set();
+                for (const item of prioritizedItems) {
+                    if (missingSet.has(item.trimmed) && !seenMissing.has(item.trimmed)) {
+                        seenMissing.add(item.trimmed);
+                        prioritizedMissing.push(item.trimmed);
+                    }
+                }
+                for (const s of missingSet) {
+                    if (!seenMissing.has(s)) {
+                        seenMissing.add(s);
+                        prioritizedMissing.push(s);
+                    }
+                }
+
                 // Apply cached entries instantaneously (0ms)
                 applyCache();
 
-                const missing = Array.from(missingSet);
+                const missing = prioritizedMissing;
                 if (missing.length === 0) return;
 
                 setIsTranslating(true);
