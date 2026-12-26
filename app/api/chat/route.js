@@ -28,6 +28,7 @@ const FALLBACK_MODEL = FAST_CHAT_MODEL;
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 3;
 const PRIMARY_CONNECT_TIMEOUT_MS = 12000;
+const PREVIEW_CONNECT_TIMEOUT_MS = 7500;
 const STREAM_TOTAL_TIMEOUT_MS = 38000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -464,25 +465,30 @@ export async function POST(request) {
                         const activeMeta = getChatModelMeta(activeModel);
                         // Instant streaming on fast/flagship models; visible reasoning strictly on reasoning models
                         const shouldDisableThinking = isMultilingual || !activeMeta.enableThinking;
+                        const modelAllowsTools = activeMeta.supportsTools !== false;
+                        const roundTimeout =
+                            round === 0 && backupModel && activeModel !== backupModel
+                                ? activeMeta.tier === 'preview'
+                                    ? PREVIEW_CONNECT_TIMEOUT_MS
+                                    : PRIMARY_CONNECT_TIMEOUT_MS
+                                : STREAM_TOTAL_TIMEOUT_MS;
                         let result;
                         try {
                             result = await callNvidiaStream({
                                 apiKey,
                                 model: activeModel,
                                 messages: conversation,
-                                useTools: round < MAX_TOOL_ROUNDS,
+                                useTools: modelAllowsTools && round < MAX_TOOL_ROUNDS,
                                 emit,
                                 signal: request.signal,
                                 isMultilingual,
                                 disableThinking: shouldDisableThinking,
-                                connectTimeoutMs:
-                                    round === 0 && backupModel && activeModel !== backupModel
-                                        ? PRIMARY_CONNECT_TIMEOUT_MS
-                                        : STREAM_TOTAL_TIMEOUT_MS,
+                                connectTimeoutMs: roundTimeout,
                             });
                         } catch (err) {
-                            // Only fail over if the user's selected free NVIDIA model actually errored/timed out
+                            // Fail over transparently if an NVIDIA Free Preview queue is temporarily busy/sleeping
                             if (round === 0 && backupModel && activeModel !== backupModel && !request.signal?.aborted) {
+                                const prevLabel = activeMeta.shortLabel;
                                 activeModel = backupModel;
                                 finalModelUsed = backupModel;
                                 usedFallbackModel = true;
@@ -493,7 +499,10 @@ export async function POST(request) {
                                     remainingDay: limit.remainingDay,
                                     model: activeModel,
                                 });
-                                emit({ type: 'status', text: `Switched to ${backupMeta.shortLabel}…` });
+                                emit({
+                                    type: 'status',
+                                    text: `${prevLabel} queue busy — switched to ${backupMeta.shortLabel}…`,
+                                });
                                 result = await callNvidiaStream({
                                     apiKey,
                                     model: activeModel,

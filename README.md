@@ -21,11 +21,10 @@ Built with **Next.js 16 (App Router + Turbopack)**, **React 19**, **Tailwind CSS
 ## Highlights & Features
 
 ### 1. Ishan AI — Intercom-Style Multi-Model Assistant
-- **100% Free Verified NVIDIA NIM Model Switcher**: Switch seamlessly between 4 live, zero-cost NVIDIA NIM models with strict selected-model enforcement and per-reply model badges:
-  - `nvidia/nemotron-3.5-super-vl-120b-a12b` *(Flagship 120B MoE — best accuracy & all 13 languages, ~320ms TTFB)*
-  - `nvidia/nemotron-3.5-lightning-30b-a3b` *(Ultra-fast 30B MoE — instant streaming & tool calls)*
-  - `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` *(Step-by-step visible Thought Process before final answer & JD scoring)*
-  - `poolside/laguna-xs-2.1` *(Fast code & software architecture specialist)*
+- **100% Free NVIDIA NIM Multimodal & Text Model Switcher (13 Models)**: Categorized, searchable selector (`All` · `Multimodal` · `Text` · `Instant`) covering every free NVIDIA NIM Multimodal, Omni (Audio/Vision/Text), Text, Code, and Translation endpoint:
+  - **Instant Live (~300–520ms TTFB)**: `nvidia/nemotron-3.5-super-vl-120b-a12b`, `nvidia/nemotron-3.5-lightning-30b-a3b`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` *(Omni Audio/Vision/Text + Reasoning)*, `thinkingmachines/inkling-2-mini` *(Multimodal + Reasoning)*, and `poolside/laguna-xs-2.1` *(Code & Architecture)*.
+  - **Free Preview Endpoints (with transparent auto-failover if NVIDIA's shared preview queue is busy)**: `thinkingmachines/inkling-2-small`, `moonshotai/kimi-k3.1-pro` *(1M Ctx)*, `minimaxai/minimax-m3.1-flash` *(Agentic)*, `qwen/qwen4-35b-a3b` *(1M Ctx)*, `z-ai/glm-5.3-flash`, `stepfun-ai/step-5-preview`, `nvidia/nemotron-3.5-bolt-e4b`, and `nvidia/riva-translate-4b-instruct-v2` *(Translation)*.
+  - **Voice (STT & TTS)**: Built-in 13-language Web Speech API Microphone (STT) & Read-Aloud (TTS) alongside Omni Audio/Vision reasoning (NVIDIA's standalone Parakeet/Canary/Whisper/Magpie speech NIMs are downloadable GPU containers rather than serverless free endpoints).
 - **60fps Silky-Smooth SSE Streaming**: `requestAnimationFrame` delta batching, memoized Markdown/GFM/Table/Code rendering (`React.memo`), smart sticky auto-scroll, shimmering glassmorphic message & prompt skeletons, and zero main-thread storage jank.
 - **8 Live Grounded AI Tool Calls**: Project Search, Side-by-Side App Comparator, Experience & Company Profiles, Technical Skills Matrix, Interactive **JD Fit Scorer**, Live GitHub Activity, Guided Portfolio Tour, and 1-Click Resume & Contact Cards.
 - **Full Messenger UX**: Home / Chat / Contact tabs, Overview / Recruiter / Engineer personas, Slash Commands (`/mse`, `/projects`, `/compare`, `/jd`, `/skills`, `/github`, `/tour`, `/resume`, `/contact`, `/clear`), Web Speech API Voice Input, TTS Read-Aloud, Dynamic AI Quick Prompts, Compulsory Visitor Check-In Gate, Markdown Export, and Recorded 👍/👎 Feedback.
