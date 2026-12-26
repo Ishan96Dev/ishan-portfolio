@@ -1598,7 +1598,7 @@ export function IshanChatbot() {
                                         <PreviewTooltip
                                             variant="detail"
                                             title="Generate Fresh AI Prompts"
-                                            description="Use NVIDIA AI to craft new questions for this section"
+                                            description="Generate fresh AI-crafted questions for this section"
                                         >
                                             <button
                                                 type="button"
@@ -2246,7 +2246,7 @@ export function IshanChatbot() {
                                                                             <div className="flex items-center gap-1.5">
                                                                                 {msg.model && (
                                                                                     <span
-                                                                                        title={msg.model}
+                                                                                        title={getChatModelMeta(msg.model).label}
                                                                                         className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-white/[0.04] border border-neutral-800 text-neutral-400"
                                                                                     >
                                                                                         {getChatModelMeta(msg.model).shortLabel}

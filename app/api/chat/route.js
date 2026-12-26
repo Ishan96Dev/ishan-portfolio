@@ -117,7 +117,7 @@ async function callNvidiaStream({
             } else {
                 clearTimeout(connectTimer);
                 connectTimer = null;
-                const err = new Error(`NVIDIA API error (${res.status})`);
+                const err = new Error(`AI inference API error (${res.status})`);
                 err.status = res.status;
                 err.detail = firstErr.slice(0, 300);
                 throw err;
@@ -129,7 +129,7 @@ async function callNvidiaStream({
 
         if (!res.ok) {
             const errText = await res.text().catch(() => '');
-            const err = new Error(`NVIDIA API error (${res.status})`);
+            const err = new Error(`AI inference API error (${res.status})`);
             err.status = res.status;
             err.detail = errText.slice(0, 300);
             throw err;
@@ -271,7 +271,7 @@ async function runGroundedFallback({ userText, activeSection, emit }) {
         });
         usedTools.push('match_job_description');
         emit({ type: 'tool_result', id: 'fb_jd', name: 'match_job_description', doneLabel: formatCompletedToolLabel('match_job_description', res.toolResult), widget: res.widget });
-        summary = `Here is Ishan's **JD Fit Analysis (${res.toolResult.score}% — ${res.toolResult.verdict})** based on his 4+ years across **MSE (FinTech Full Stack)**, **Katonic.ai (AI/ML & QA)**, and 15+ production projects.\n\n> **Note:** NVIDIA NIM took longer than expected to respond, so I computed this instant grounded fit breakdown directly from Ishan's portfolio data.`;
+        summary = `Here is Ishan's **JD Fit Analysis (${res.toolResult.score}% — ${res.toolResult.verdict})** based on his 4+ years across **MSE (FinTech Full Stack)**, **Katonic.ai (AI/ML & QA)**, and 15+ production projects.\n\n> **Note:** Live model inference took longer than expected, so I computed this instant grounded fit breakdown directly from Ishan's portfolio data.`;
     } else if (q.includes('compare')) {
         const res = await executeChatTool('compare_projects', {
             projectNames: ['Creator Nexus Studio', 'RelayNest', 'YesBill'],
@@ -501,7 +501,7 @@ export async function POST(request) {
                                 });
                                 emit({
                                     type: 'status',
-                                    text: `${prevLabel} queue busy — switched to ${backupMeta.shortLabel}…`,
+                                    text: `${prevLabel} is currently busy — switched to ${backupMeta.shortLabel}…`,
                                 });
                                 result = await callNvidiaStream({
                                     apiKey,

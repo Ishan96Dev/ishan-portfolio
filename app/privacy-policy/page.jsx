@@ -53,7 +53,7 @@ export default function PrivacyPolicyPage() {
                 <h2 className="text-lg font-bold text-neutral-100">3. How Your Information Is Used</h2>
                 <ul className="list-disc pl-5 space-y-1.5">
                     <li>To respond to hiring, freelance, FinTech, and AI/ML collaboration enquiries.</li>
-                    <li>To generate grounded AI responses via NVIDIA NIM APIs strictly scoped to Ishan&apos;s portfolio.</li>
+                    <li>To generate grounded AI responses strictly scoped to Ishan&apos;s portfolio.</li>
                     <li>To prevent automated abuse, spam, prompt injection, and denial-of-service attacks.</li>
                     <li>To monitor site performance, accessibility, and aggregate AI token usage inside the owner-only <code className="text-teal-300">/admin</code> dashboard.</li>
                 </ul>
@@ -71,7 +71,7 @@ export default function PrivacyPolicyPage() {
                         and privacy-friendly Web Analytics &amp; Speed Insights.
                     </li>
                     <li>
-                        <strong>NVIDIA NIM API:</strong> Processes chat prompts transiently to generate Ishan AI answers.
+                        <strong>Cloud AI Inference API:</strong> Processes chat prompts transiently to generate Ishan AI answers.
                         Do not submit passwords, financial account numbers, or confidential PII in chat prompts.
                     </li>
                 </ul>

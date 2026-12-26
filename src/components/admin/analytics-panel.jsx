@@ -1364,7 +1364,7 @@ export function AnalyticsPanel({ data, onDeleteAiUsage, onJumpToVisit, onPurgeBo
                                 Detailed AI Model &amp; Token Telemetry
                             </h2>
                             <p className="text-xs text-neutral-400 max-w-xl">
-                                Exact + estimated token accounting across every NVIDIA NIM chat model and quick-prompt invocation
+                                Exact + estimated token accounting across every AI chat model and quick-prompt invocation
                             </p>
                         </div>
                     </div>

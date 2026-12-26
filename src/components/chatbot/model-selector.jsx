@@ -9,12 +9,12 @@ const FILTER_TABS = [
     { id: 'all', label: 'All' },
     { id: 'multimodal', label: 'Multimodal', icon: Layers },
     { id: 'text', label: 'Text', icon: Type },
-    { id: 'instant', label: 'Instant', icon: Zap },
+    { id: 'instant', label: 'Fast', icon: Zap },
 ];
 
 /**
- * Modern categorized & searchable Free NVIDIA NIM Model Selector for Ishan AI Chatbot.
- * Lists all 13 Free Endpoint Multimodal, Omni (Audio/Vision/Text), Text, and Translation
+ * Modern categorized & searchable AI Model Selector for Ishan AI Chatbot.
+ * Lists all 13 Multimodal, Omni (Audio/Vision/Text), Text, and Translation
  * models plus built-in 13-language STT Mic & TTS Read-Aloud voice capabilities.
  */
 export function ChatModelSelector({ value, onChange, disabled = false }) {
@@ -51,7 +51,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
             if (filter === 'text' && m.category !== 'text') return false;
             if (filter === 'instant' && m.tier !== 'instant') return false;
             if (!q) return true;
-            return `${m.label} ${m.provider} ${m.modality} ${m.badge} ${m.description} ${m.id}`
+            return `${m.label} ${m.modality} ${m.badge} ${m.description}`
                 .toLowerCase()
                 .includes(q);
         });
@@ -113,7 +113,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                         <div className="px-1.5 pt-0.5 flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-300">
                                 <Sparkles size={10} className="text-teal-400" aria-hidden="true" />
-                                Free NVIDIA NIM ({CHAT_MODELS.length})
+                                AI Models ({CHAT_MODELS.length})
                             </span>
                             <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
                                 Multimodal &amp; Text
@@ -131,8 +131,8 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                 type="search"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search free models (Kimi, Qwen, Inkling…)"
-                                aria-label="Search free AI models"
+                                placeholder="Search models (Kimi, Qwen, Nemotron…)"
+                                aria-label="Search AI models"
                                 className="w-full pl-7 pr-2.5 py-1.5 rounded-xl bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 placeholder:text-neutral-500 focus:outline-none focus:border-teal-500/60"
                             />
                         </div>
@@ -169,7 +169,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                         >
                             {filteredModels.length === 0 ? (
                                 <p className="text-[11px] text-neutral-500 text-center py-4">
-                                    No matching free models.
+                                    No matching models.
                                 </p>
                             ) : (
                                 filteredModels.map((m) => {
@@ -194,7 +194,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                             <div className="min-w-0 space-y-0.5 flex-1">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
                                                     <span
-                                                        title={isInstant ? 'Instant live endpoint (~300–500ms)' : 'NVIDIA Free Preview queue (auto-failover protected)'}
+                                                        title={isInstant ? 'Fast low-latency response' : 'Extended capacity model'}
                                                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                                             isInstant ? 'bg-emerald-400' : 'bg-amber-400/80'
                                                         }`}
@@ -216,9 +216,6 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                                     </span>
                                                     <span className="text-[8.5px] px-1.5 py-0.5 rounded bg-white/[0.06] text-neutral-300 font-medium">
                                                         {m.badge}
-                                                    </span>
-                                                    <span className="text-[8.5px] text-neutral-500 font-mono">
-                                                        {m.provider}
                                                     </span>
                                                 </div>
                                                 <p className="text-[10px] text-neutral-400 leading-snug line-clamp-2 pt-0.5">
@@ -250,7 +247,7 @@ export function ChatModelSelector({ value, onChange, disabled = false }) {
                                 </span>
                                 <span className="inline-flex items-center gap-1 text-amber-300/90">
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400/80" />
-                                    Preview
+                                    Extended
                                 </span>
                             </span>
                         </div>

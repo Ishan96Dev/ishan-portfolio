@@ -154,7 +154,7 @@ export const CHAT_MODELS = [
     },
     {
         id: 'stepfun-ai/step-5-preview',
-        label: 'Step 5 Preview',
+        label: 'Step 5',
         shortLabel: 'Step 5',
         provider: 'StepFun',
         category: 'multimodal',

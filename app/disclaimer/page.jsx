@@ -27,7 +27,7 @@ export default function DisclaimerPage() {
             <section className="space-y-2.5">
                 <h2 className="text-lg font-bold text-neutral-100">2. AI Assistant Accuracy Disclaimer</h2>
                 <p>
-                    The integrated <em>Ishan AI</em> chatbot uses large language models via NVIDIA NIM grounded in Ishan&apos;s
+                    The integrated <em>Ishan AI</em> chatbot uses cloud-hosted large language models grounded in Ishan&apos;s
                     verified resume and project data, with multilingual support across 13 languages. While strict guardrails
                     and tool-calling ground every response, AI-generated summaries or translations may occasionally contain
                     minor phrasing inaccuracies. For official hiring verification, salary/contract negotiations, or technical
