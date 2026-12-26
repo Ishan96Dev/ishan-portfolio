@@ -1,43 +1,44 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # Dependencies
-node_modules
+node_modules/
 .pnp
 .pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 
-# Next.js build output
+# Next.js & build outputs
 .next/
 out/
-
-# Production build
 build/
-
-# Vite legacy (kept for safety)
 dist/
 dist-ssr/
 
 # Vercel CLI
 .vercel/
 
-# Environment variables - never commit secrets
+# Environment variables — never commit real secrets (keep .env.example tracked)
 .env
 .env.*
 !.env.example
 
-# Local chatbot analytics, visitor logs & compliance scan reports
+# Local runtime logs, analytics store & automated audit reports
 .data/
 compliance-scan-report.json
 pa11y-report.json
+build-output.txt
 
-# Testing coverage
+# Testing & coverage
 coverage/
+.nyc_output/
+*.lcov
+playwright-report/
+test-results/
 
-# Misc / OS
-.DS_Store
-*.pem
-Thumbs.db
-
-# Debug logs
+# Debug & package manager logs
 logs/
 *.log
 npm-debug.log*
@@ -46,14 +47,21 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Local dev
-*.local
-
-# TypeScript
+# TypeScript & Next.js generated types
 *.tsbuildinfo
 next-env.d.ts
 
-# Editor - keep extensions.json for team sharing
+# OS & temporary files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.pem
+*.tmp
+*.bak
+*.orig
+*.local
+
+# Editor & IDE configs (keep shared VS Code extensions.json)
 .vscode/*
 !.vscode/extensions.json
 .idea/
@@ -62,8 +70,3 @@ next-env.d.ts
 *.njsproj
 *.sln
 *.sw?
-
-# Misc artefacts
-build-output.txt
-.vercel
-.env*
