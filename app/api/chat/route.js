@@ -17,7 +17,7 @@ import {
 import { extractVisitorMeta, recordChatTurn } from '@/lib/chat-store';
 import { resolveNetworkIntel } from '@/lib/network-intel';
 import { hasNativeScript, getLanguageMeta } from '@/lib/languages';
-import { DEFAULT_CHAT_MODEL, FAST_CHAT_MODEL, getChatModelMeta } from '@/lib/chat-models';
+import { DEFAULT_CHAT_MODEL, FAST_CHAT_MODEL, getApiModelId, getChatModelMeta } from '@/lib/chat-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -67,9 +67,10 @@ async function callNvidiaStream({
     }
 
     try {
+        const upstreamModel = getApiModelId(model);
         const payload = {
-            model,
-            max_tokens: !disableThinking && !isMultilingual ? 2600 : isMultilingual ? 2400 : 1792,
+            model: upstreamModel,
+            max_tokens: !disableThinking ? 2800 : isMultilingual ? 2400 : 1792,
             stream: true,
             stream_options: { include_usage: true },
             temperature: isMultilingual ? 0.35 : 0.45,
@@ -79,7 +80,7 @@ async function callNvidiaStream({
             messages,
         };
 
-        if (disableThinking && model.startsWith('nvidia/')) {
+        if (disableThinking && upstreamModel.startsWith('nvidia/')) {
             payload.chat_template_kwargs = { enable_thinking: false };
         }
 
@@ -102,11 +103,11 @@ async function callNvidiaStream({
 
         let res = await postStream();
 
-        // Retry once on transient upstream 502/503/504/429 blips (e.g. safety screening warmup)
+        // Retry up to 2 times on transient upstream 502/503/504/429 blips (e.g. safety screening warmup)
         // so the user's selected model still executes instead of immediately failing over
-        if (!res.ok && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429)) {
+        for (let retry = 0; retry < 2 && !res.ok && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429); retry++) {
             await res.text().catch(() => '');
-            await new Promise((r) => setTimeout(r, 450));
+            await new Promise((r) => setTimeout(r, retry === 0 ? 350 : 750));
             res = await postStream();
         }
 
@@ -481,8 +482,8 @@ export async function POST(request) {
                             emit({ type: 'thinking', delta: '\n\n' });
                         }
                         const activeMeta = getChatModelMeta(activeModel);
-                        // Instant streaming on fast/flagship models; visible reasoning strictly on reasoning models
-                        const shouldDisableThinking = isMultilingual || !activeMeta.enableThinking;
+                        // Honor Reasoning models with visible Thought Process; keep Instant models thinking-free for speed
+                        const shouldDisableThinking = !activeMeta.enableThinking;
                         const modelAllowsTools = activeMeta.supportsTools !== false;
                         const roundTimeout =
                             round === 0 && backupModel && activeModel !== backupModel
@@ -531,7 +532,7 @@ export async function POST(request) {
                                     emit,
                                     signal: request.signal,
                                     isMultilingual,
-                                    disableThinking: isMultilingual || !backupMeta.enableThinking,
+                                    disableThinking: !backupMeta.enableThinking,
                                     connectTimeoutMs: STREAM_TOTAL_TIMEOUT_MS,
                                 });
                             } else {

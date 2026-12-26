@@ -2261,22 +2261,28 @@ export function IshanChatbot() {
                                                                             </div>
 
                                                                             <div className="flex items-center gap-1.5">
-                                                                                {msg.model && (
-                                                                                    <span
-                                                                                        title={
-                                                                                            msg.isFallback && msg.requestedModel && msg.requestedModel !== msg.model
-                                                                                                ? `Requested ${getChatModelMeta(msg.requestedModel).label} — answered by ${getChatModelMeta(msg.model).label}`
-                                                                                                : getChatModelMeta(msg.model).label
-                                                                                        }
-                                                                                        className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded border ${
-                                                                                            msg.isFallback
-                                                                                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                                                                                                : 'bg-white/[0.04] border-neutral-800 text-neutral-400'
-                                                                                        }`}
-                                                                                    >
-                                                                                        {getChatModelMeta(msg.model).shortLabel}
-                                                                                    </span>
-                                                                                )}
+                                                                                {msg.model && (() => {
+                                                                                    const meta = getChatModelMeta(msg.model);
+                                                                                    return (
+                                                                                        <span
+                                                                                            title={
+                                                                                                msg.isFallback && msg.requestedModel && msg.requestedModel !== msg.model
+                                                                                                    ? `Requested ${getChatModelMeta(msg.requestedModel).label} — answered by ${meta.label}`
+                                                                                                    : meta.label
+                                                                                            }
+                                                                                            className={`inline-flex items-center gap-1 text-[9.5px] font-mono px-1.5 py-0.5 rounded border ${
+                                                                                                msg.isFallback
+                                                                                                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                                                                                                    : meta.isReasoning
+                                                                                                        ? 'bg-purple-500/12 border-purple-500/30 text-purple-200'
+                                                                                                        : 'bg-white/[0.04] border-neutral-800 text-neutral-400'
+                                                                                            }`}
+                                                                                        >
+                                                                                            {meta.isReasoning && <BrainCircuit size={9} className="text-purple-300 shrink-0" />}
+                                                                                            {meta.shortLabel}
+                                                                                        </span>
+                                                                                    );
+                                                                                })()}
                                                                                 {fbState?.saved && (
                                                                                     <span className="text-[10px] text-emerald-400 font-medium">
                                                                                         Saved ✓

@@ -4,7 +4,7 @@ import { PORTFOLIO_SECTIONS } from '@/lib/portfolio-knowledge';
 import { extractVisitorMeta, recordAiUsageEvent } from '@/lib/chat-store';
 import { normalizeLanguageCode, getLanguageMeta } from '@/lib/languages';
 import { TRANSLATIONS } from '@/data/translations';
-import { FAST_CHAT_MODEL, getChatModelMeta, normalizeChatModel } from '@/lib/chat-models';
+import { FAST_CHAT_MODEL, getApiModelId, getChatModelMeta, normalizeChatModel } from '@/lib/chat-models';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -139,8 +139,9 @@ Output ONLY JSON {"prompts":[...]}.`;
 
     const invokePromptModel = async (targetModel, timeoutMs) => {
         const meta = getChatModelMeta(targetModel);
+        const upstreamModel = getApiModelId(targetModel);
         const payload = {
-            model: targetModel,
+            model: upstreamModel,
             max_tokens: meta.enableThinking ? 900 : language === 'en' ? 260 : 420,
             temperature: forceRefresh ? 0.85 : 0.6,
             stream: false,
@@ -149,7 +150,7 @@ Output ONLY JSON {"prompts":[...]}.`;
                 { role: 'user', content: userPrompt },
             ],
         };
-        if (targetModel.startsWith('nvidia/') && !meta.enableThinking) {
+        if (upstreamModel.startsWith('nvidia/') && !meta.enableThinking) {
             payload.chat_template_kwargs = { enable_thinking: false };
         }
 
