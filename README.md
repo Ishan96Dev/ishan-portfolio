@@ -74,17 +74,12 @@ This repository powers the official production portfolio of **Ishan Chakraborty*
 
 ### 1. Ishan AI: Multi-Model Reasoning and Agentic Assistant
 
-- **Categorized & Searchable Model Selector (`All` · `Reasoning` · `Multimodal` · `Text`)**: Strictly lists **7 live low-latency models** with **`Reasoning`** and **`Agentic`** badges. Requests execute exclusively on the user's selected model with automatic retries on transient upstream blips and zero silent model switching.
+- **Categorized & Searchable Model Selector (`All` · `Reasoning` · `Multimodal` · `Text` · `Fast`)**: Lists **14 Reasoning, Multimodal, and Text/Code agentic models** with **`Reasoning`** and **`Agentic`** badges. Requests execute exclusively on the user's selected model with automatic retries on transient blips and **zero silent model switching**.
 
-| Model | Modality | Capabilities |
+| Tier | Models | Capabilities |
 | --- | --- | --- |
-| **Nemotron 3.5 Super VL 120B** | Multimodal | Flagship · Agentic · 13 Languages |
-| **Nemotron 3.5 Super VL 120B Reasoning** | Multimodal | Visible Thought Process · Flagship Think · Agentic |
-| **Nemotron 3 Nano 30B Reasoning** | Multimodal | Visible Thought Process · Deep Think · Agentic |
-| **Nemotron 3.5 Lightning 30B Reasoning** | Text | Visible Thought Process · Fast Think · Agentic |
-| **Inkling 2 Mini** | Multimodal | Visible Thought Process · MoE · Agentic |
-| **Nemotron 3.5 Lightning 30B** | Text | Ultra-Fast · Instant Streaming · Agentic |
-| **Poolside Laguna XS 2.1** | Text | Code · System Design · Agentic |
+| **Fast (~310–450ms)** | `Nemotron 3.5 Super VL 120B`, `Nemotron 3.5 Super VL 120B Reasoning`, `Nemotron 3 Nano 30B Reasoning`, `Nemotron 3.5 Lightning 30B Reasoning`, `Inkling 2 Mini`, `Nemotron 3.5 Lightning 30B`, `Poolside Laguna XS 2.1` | Instant streaming · Visible Thought Process · Multimodal · Code · Agentic |
+| **On-Demand** | `Qwen 4 35B A3B`, `Z.AI GLM-5.3 Flash`, `Kimi K3.1 Pro`, `Step 5`, `MiniMax M3.1 Flash`, `Inkling 2 Small`, `Nemotron 3.5 Bolt E4B` | 1M-Context & 320B–2.8T MoE · Visible Reasoning · Multimodal · Agentic |
 
 - **13 Live Agentic Tools & Page Actions**:
 

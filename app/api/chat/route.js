@@ -26,8 +26,8 @@ const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const DEFAULT_MODEL = DEFAULT_CHAT_MODEL;
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TOOL_ROUNDS = 4;
-const CONNECT_TIMEOUT_MS = 22000;
-const STREAM_TOTAL_TIMEOUT_MS = 45000;
+const CONNECT_TIMEOUT_MS = 28000;
+const STREAM_TOTAL_TIMEOUT_MS = 55000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function sseFrame(obj) {
@@ -612,16 +612,15 @@ export async function POST(request) {
                     controller.close();
                     return;
                 }
-                // Graceful grounded fallback so visitor gets an immediate helpful answer + rich cards
-                usedFallbackModel = true;
-                aiStatus = 'fallback';
-                finalModelUsed = 'grounded-fallback';
-                const fbTools = await runGroundedFallback({
-                    userText: lastUserText,
-                    activeSection,
-                    emit,
+                // Never silently switch to a different AI model — report clean retry guidance on the exact selected model
+                const reqMeta = getChatModelMeta(initialModel);
+                usedFallbackModel = false;
+                aiStatus = 'timeout';
+                finalModelUsed = initialModel;
+                emit({
+                    type: 'token',
+                    delta: `**${reqMeta.label}** did not respond in time (its upstream server may be warming up or temporarily unavailable). Click **Regenerate** to retry on **${reqMeta.shortLabel}**, or switch to any **Fast** (green-dot) model in the top selector for instant replies.`,
                 });
-                usedTools.push(...fbTools);
             }
 
             // Persist conversation turn + IP / Network / Reverse DNS + exact AI token telemetry

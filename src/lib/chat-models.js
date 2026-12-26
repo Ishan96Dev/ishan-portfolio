@@ -1,13 +1,15 @@
 /**
- * Verified Live AI Model catalog for Ishan AI Chatbot.
- * Strictly includes fast, verified live Multimodal, Reasoning, and Text/Code agentic models
- * (no hanging preview endpoints and no TTS/STT speech models).
+ * AI Model catalog for Ishan AI Chatbot — strictly Multimodal, Reasoning, and Text/Code agentic models.
+ * Excludes TTS/STT speech models and non-chat endpoints (e.g. Perplexity Decider classifier,
+ * Biology, Tabular, Embeddings, Guardrails).
  *
  * Models with `enableThinking: true` stream visible step-by-step reasoning (`reasoning_content`)
  * before the final answer. `apiModel` maps dedicated Reasoning presets to the upstream model ID.
+ * The backend ALWAYS executes the exact model selected — never silently switching to another model.
  */
 
 export const CHAT_MODELS = [
+    // ── Instant Low-Latency Models (Sub-500ms live TTFB) ─────────────────────
     {
         id: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
         apiModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
@@ -112,6 +114,113 @@ export const CHAT_MODELS = [
         enableThinking: false,
         supportsTools: true,
         description: 'Fast software engineering, code generation, system design & agentic action model (~385ms)',
+    },
+
+    // ── On-Demand High-Capacity Models (GLM, Kimi, Step 5, MiniMax, Qwen, Inkling Small, Bolt) ──
+    {
+        id: 'qwen/qwen4-35b-a3b',
+        apiModel: 'qwen/qwen4-35b-a3b',
+        label: 'Qwen 4 35B A3B',
+        shortLabel: 'Qwen 4 35B',
+        category: 'multimodal',
+        modality: 'Multimodal',
+        badge: '1M Ctx',
+        tier: 'ondemand',
+        isReasoning: true,
+        isAgentic: true,
+        enableThinking: true,
+        supportsTools: true,
+        description: 'Vision-language reasoning MoE with 1M context for multilingual chat, coding & agents',
+    },
+    {
+        id: 'z-ai/glm-5.3-flash',
+        apiModel: 'z-ai/glm-5.3-flash',
+        label: 'Z.AI GLM-5.3 Flash',
+        shortLabel: 'GLM-5.3 Flash',
+        category: 'multimodal',
+        modality: 'Multimodal',
+        badge: '320B MoE',
+        tier: 'ondemand',
+        isReasoning: true,
+        isAgentic: true,
+        enableThinking: true,
+        supportsTools: true,
+        description: 'Natively multimodal 320B MoE balancing throughput with deep long-context reasoning',
+    },
+    {
+        id: 'moonshotai/kimi-k3.1-pro',
+        apiModel: 'moonshotai/kimi-k3.1-pro',
+        label: 'Kimi K3.1 Pro',
+        shortLabel: 'Kimi K3.1 Pro',
+        category: 'multimodal',
+        modality: 'Multimodal',
+        badge: '1M Ctx',
+        tier: 'ondemand',
+        isReasoning: true,
+        isAgentic: true,
+        enableThinking: true,
+        supportsTools: true,
+        description: '2.8T-class multimodal reasoning MoE with 1M context for agentic coding & finance',
+    },
+    {
+        id: 'stepfun-ai/step-5-preview',
+        apiModel: 'stepfun-ai/step-5-preview',
+        label: 'Step 5',
+        shortLabel: 'Step 5',
+        category: 'multimodal',
+        modality: 'Multimodal',
+        badge: '600B MoE',
+        tier: 'ondemand',
+        isReasoning: true,
+        isAgentic: true,
+        enableThinking: true,
+        supportsTools: true,
+        description: '600B multimodal reasoning MoE engineered for repo-level software engineering & agents',
+    },
+    {
+        id: 'minimaxai/minimax-m3.1-flash',
+        apiModel: 'minimaxai/minimax-m3.1-flash',
+        label: 'MiniMax M3.1 Flash',
+        shortLabel: 'MiniMax M3.1',
+        category: 'multimodal',
+        modality: 'Multimodal',
+        badge: '1M Ctx',
+        tier: 'ondemand',
+        isReasoning: false,
+        isAgentic: true,
+        enableThinking: false,
+        supportsTools: true,
+        description: 'Native multimodal 1M-context MoE built for coding & autonomous agentic tool workflows',
+    },
+    {
+        id: 'thinkingmachines/inkling-2-small',
+        apiModel: 'thinkingmachines/inkling-2-small',
+        label: 'Inkling 2 Small',
+        shortLabel: 'Inkling 2 Small',
+        category: 'multimodal',
+        modality: 'Multimodal',
+        badge: 'MoE',
+        tier: 'ondemand',
+        isReasoning: true,
+        isAgentic: true,
+        enableThinking: true,
+        supportsTools: true,
+        description: 'Larger multimodal reasoning MoE for visual analysis, coding & multi-step workflows',
+    },
+    {
+        id: 'nvidia/nemotron-3.5-bolt-e4b',
+        apiModel: 'nvidia/nemotron-3.5-bolt-e4b',
+        label: 'Nemotron 3.5 Bolt E4B',
+        shortLabel: 'Bolt E4B',
+        category: 'text',
+        modality: 'Text',
+        badge: 'Edge Agent',
+        tier: 'ondemand',
+        isReasoning: true,
+        isAgentic: true,
+        enableThinking: true,
+        supportsTools: true,
+        description: 'Compact reasoning model tuned for multi-turn tool calling & agentic chat',
     },
 ];
 
